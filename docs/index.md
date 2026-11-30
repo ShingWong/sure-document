@@ -63,6 +63,8 @@ layout  +  data  →  render  →  HTML  →  print | PDF (host compiled)
 | `docs/acceptance.md` | synthetic data policy and the A1–A33 acceptance suite |
 | `docs/legacy-report-engine.md` | the 2007 designs, distilled |
 | `docs/plan.md` | phases and acceptance criteria |
+| [docs/INVARIANTS.md](INVARIANTS.md) | the invariant spec and its evidence status |
+| [docs/HANDOVER.md](HANDOVER.md) | the hub handover and this pass's report |
 | `docs/glossary.md` | one word per concept |
 | `docs/errors.md` | stable error codes |
 | `examples/` | fixtures that are also documentation |

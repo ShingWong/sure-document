@@ -1,0 +1,603 @@
+# sure-document invariant registry (machine-readable companion to docs/INVARIANTS.md)
+# Status: proposed | specified | implemented | tested | hardened | frozen
+# `hardened` requires passing CI evidence linked below. No invariant is hardened.
+schema: 1
+part: sure-document
+dir: <sure-document checkout>
+owner: sure-document
+spec: docs/INVARIANTS.md
+version: 0.1.0
+license: MIT
+updated: 2026-11-30
+brain: sure-document
+head: aa3ce60
+runtime:
+  dependencies: []
+  dev_dependencies:
+    - "@shing.wong/sure-ui"
+    - "@types/node"
+    - tsx
+    - typescript
+    - vitest
+  mode: pure-fixed-renderer
+  flow_mode: not-implemented
+evidence_snapshot:
+  date: 2026-11-30
+  verify: "npm run verify — PASS (lint, build, 111 tests, all doc/error/export gates)"
+  bench_40_rows:
+    median_ms: 0.064
+    p95_ms: 0.223
+    html_bytes: 6113
+    note: "local run; scripts/bench.mjs has no threshold gate"
+
+invariants:
+  - id: SURE-DOC-001
+    title: Byte-identical deterministic render
+    statement: >
+      For the same layout object, data object, options and JS engine, two renders
+      produce byte-identical html, sheets[] and sheetCount; no random, clock or
+      unordered iteration participates.
+    type: determinism
+    enforcement:
+      - pure functions and ordered arrays
+      - pattern-driven formatters, not Intl
+      - tests stub Date.now, Intl and fetch to throw
+    evidence:
+      - tests/render.test.ts
+      - tests/format.test.ts
+      - tests/layout.test.ts
+      - tests/invariants.test.ts
+    status: tested
+    failure: n/a (a diff is a regression)
+
+  - id: SURE-DOC-002
+    title: No ambient authority in the render path
+    statement: >
+      The render path never reads the clock, host locale, Intl, Math.random,
+      fetch, filesystem, environment or process state; with those stubbed to
+      throw it still renders.
+    type: determinism
+    enforcement:
+      - architecture: pure inputs only
+      - stubbed-global purity tests
+    evidence:
+      - tests/render.test.ts
+      - tests/format.test.ts
+      - tests/layout.test.ts
+    status: tested
+    failure: n/a (contract)
+
+  - id: SURE-DOC-003
+    title: Text-node escaping
+    statement: >
+      Every value interpolated into a text node is HTML-escaped (& < > " '), so
+      a value containing a script element cannot create one. Covers text, table
+      cells, header/footer zones, watermark, section title, signature, page/date
+      text and figure title/desc/legend.
+    type: security
+    enforcement:
+      - single escapeHtml at each text emission point
+    evidence:
+      - tests/render.test.ts
+      - tests/invariants.test.ts
+    status: tested
+    failure: n/a (escaped output)
+
+  - id: SURE-DOC-004
+    title: Context-correct attribute and CSS escaping
+    statement: >
+      Every dynamic value placed in an attribute or CSS declaration is escaped or
+      validated for that context; no caller-supplied string can add an attribute,
+      event handler or CSS declaration. Current gap: figure.id is interpolated
+      into id/aria-labelledby unescaped, and text.align is interpolated into
+      style.
+    type: security
+    enforcement:
+      - context-specific encoding
+      - allowlist for CSS values
+    evidence:
+      - src/render.ts
+      - tests/invariants.test.ts
+    status: specified
+    failure: attribute/event-handler or CSS declaration injection
+
+  - id: SURE-DOC-005
+    title: One named safe primitive for raw markup
+    statement: >
+      Raw markup is possible only through one named, exported safe primitive. The
+      only raw field today is image.svg, and its sanitiser must remove scripts,
+      event handlers, javascript: URLs, nested documents and external references.
+      Current gap: sanitizeSvg is private and denylist-only; foreignObject,
+      iframe, object, style and external href survive.
+    type: security
+    enforcement:
+      - one audited function
+      - allowlist rather than denylist
+    evidence:
+      - src/render.ts
+      - tests/invariants.test.ts
+    status: specified
+    failure: script or nested-document injection
+
+  - id: SURE-DOC-006
+    title: No external resource references
+    statement: >
+      Emitted HTML references no network resource: no link, @import, external
+      stylesheet/script/font or non-inline image. Current gap: image.src is
+      emitted as a remote img src unchanged, so a layout can force a network
+      fetch and a reprint can depend on a remote asset.
+    type: security
+    enforcement:
+      - source audit and output scan
+    evidence:
+      - src/render.ts
+      - tests/invariants.test.ts
+    status: specified
+    failure: network fetch or missing remote asset on reprint
+
+  - id: SURE-DOC-007
+    title: Deterministic print geometry
+    statement: >
+      The document owns @page with canonical point size and margins
+      (size: Wpt Hpt; margin: Tpt Rpt Bpt Lpt); named and custom sizes normalise
+      once to points and orientation swaps before serialisation.
+    type: compat
+    enforcement:
+      - single @page builder
+      - one unit conversion at parse
+    evidence:
+      - tests/render.test.ts
+      - tests/layout.test.ts
+      - tests/invariants.test.ts
+    status: tested
+    failure: n/a (wrong geometry is a test failure)
+
+  - id: SURE-DOC-008
+    title: Deterministic, locale-explicit formatting
+    statement: >
+      Currency, number and date output is a pure function of the declared pattern
+      and typed value: the currency placeholder prints $, grouping and decimals
+      come from the pattern, ISO date strings parse as wall-clock parts (a
+      trailing Z or offset is accepted but not applied), a Date is read in UTC
+      with an optional fixed offset, the default timezone is UTC, and host TZ or
+      Intl cannot change the bytes.
+    type: determinism
+    enforcement:
+      - pattern formatters
+      - no Intl
+      - fixed-offset timezones only
+    evidence:
+      - tests/format.test.ts
+    status: tested
+    failure: n/a (E_FORMAT on unrenderable input)
+
+  - id: SURE-DOC-009
+    title: Performance budget
+    statement: >
+      At default options a 40-row statement renders in under 250 ms and under
+      200 KB of HTML (A13); the benchmark reports the measurement and its host.
+      Current gap: scripts/bench.mjs prints numbers but does not fail on a
+      threshold.
+    type: resource
+    enforcement:
+      - benchmark script
+      - README budget
+    evidence:
+      - scripts/bench.mjs
+      - README.md
+    status: implemented
+    failure: a silent regression is not caught
+
+  - id: SURE-DOC-010
+    title: Flat sheet siblings
+    statement: >
+      A document returns one top-level sheet sibling per physical sheet:
+      sheets.length equals sheetCount, each entry is one sure-document__sheet
+      section, and no sheet is nested inside another.
+    type: compat
+    enforcement:
+      - panel partition
+      - flat assembly
+    evidence:
+      - tests/render.test.ts
+      - tests/invariants.test.ts
+    status: tested
+    failure: E_LAYOUT for a malformed panel list
+
+  - id: SURE-DOC-011
+    title: Fixed-sheet page numbering
+    statement: >
+      For fixed panels, Page N of M is derived from the completed sheet set, not
+      a browser counter: firstPage hide suppresses display without changing M;
+      origin content excludes sheet 1 from N and M; startAt shifts the printed
+      number; style changes display only.
+    type: compat
+    enforcement:
+      - numbering arithmetic over sheetCount
+    evidence:
+      - tests/render.test.ts
+    status: tested
+    failure: E_NUMBERING when origin content has no content page
+
+  - id: SURE-DOC-012
+    title: Flow pagination and break rules
+    statement: >
+      In flow mode the renderer measures content with the injected oracle, cuts
+      it into sheets of the declared body height, repeats header/footer per
+      sheet, moves rather than splits a keep-together group, and emits section
+      marks. Current gap: flow mode is not implemented; mode flow is accepted
+      and rendered as a fixed layout.
+    type: compat
+    enforcement:
+      - pagination pass (not present)
+    evidence:
+      - docs/plan.md
+      - docs/design.md
+    status: specified
+    failure: blank sheet or overflow instead of pagination
+
+  - id: SURE-DOC-013
+    title: Table row fit
+    statement: >
+      A table row taller than the printable body fails E_LAYOUT rather than
+      being clipped, whether the overflow is declared (h greater than body
+      height) or measured by the injected oracle.
+    type: safety
+    enforcement:
+      - assertRowsFit before table emission
+    evidence:
+      - tests/render.test.ts
+      - tests/invariants.test.ts
+    status: tested
+    failure: E_LAYOUT
+
+  - id: SURE-DOC-014
+    title: Table continuation across sheets
+    statement: >
+      A table spanning more than one sheet repeats its thead on every continued
+      sheet, never splits a tr across a boundary, and either continues or fails
+      E_LAYOUT when its rows exceed one body; no row or cell is silently dropped.
+      Current gap: tables render as one unpartitioned block and total table
+      height is not checked.
+    type: compat
+    enforcement:
+      - continuation pass (not present)
+    evidence:
+      - docs/design.md
+      - docs/acceptance.md
+    status: specified
+    failure: clipped or overflowing table; silently dropped rows
+
+  - id: SURE-DOC-015
+    title: Closed expression grammar
+    statement: >
+      The grammar is closed: scoped references (@/root., ./row., totals., rows.
+      as an aggregate range), numeric literals, sum/sub/mul/div/avg and
+      ifpresent only. Unknown forms fail E_EXPR; bare names, removed P:/F: forms
+      and out-of-scope references fail E_SCOPE_INVALID.
+    type: security
+    enforcement:
+      - hand-written micro-parser
+      - no third-party AST
+    evidence:
+      - tests/format.test.ts
+      - tests/render.test.ts
+    status: tested
+    failure: E_EXPR or E_SCOPE_INVALID
+
+  - id: SURE-DOC-016
+    title: No dynamic code execution
+    statement: >
+      The package contains no eval, new Function, dynamic import() or
+      code-generation path; expression evaluation is the fixed micro-parser.
+    type: security
+    enforcement:
+      - source audit
+      - dependency-free runtime
+    evidence:
+      - src/format.ts
+      - package.json
+    status: implemented
+    failure: n/a (audit); no CI gate yet
+
+  - id: SURE-DOC-017
+    title: Fail closed before output
+    statement: >
+      A layout that fails validation produces no partial document: parseLayout
+      runs before any sheet is returned, and every validated failure throws
+      DocumentError with a catalogue code.
+    type: safety
+    enforcement:
+      - parse-then-render order
+      - DocumentError only
+    evidence:
+      - src/render.ts
+      - tests/render.test.ts
+      - tests/layout.test.ts
+    status: tested
+    failure: stable DocumentError code
+
+  - id: SURE-DOC-018
+    title: Bidirectional diagnostic catalogue
+    statement: >
+      Every code declared in src/ has a row in docs/errors.md, every row has a
+      code, duplicates fail, and the check runs in verify and CI.
+    type: compat
+    enforcement:
+      - scripts/check-errors.mjs
+      - check:errors in verify
+    evidence:
+      - tests/gates.test.ts
+      - docs/errors.md
+      - .github/workflows/ci.yml
+    status: tested
+    failure: check:errors failure
+
+  - id: SURE-DOC-019
+    title: Catalogue codes are reachable and tested
+    statement: >
+      Every catalogue code is reachable by a path and covered by a test that
+      raises it; catalog-only promises are not left in ERROR_CODES. Current gap:
+      eight codes (E_GUARD, E_FIXTURE, E_TOC, E_BLEED, E_IMPOSITION, E_ASYNC,
+      ECONFIRM, EINTERACTIVE) have no raise site or test.
+    type: compat
+    enforcement:
+      - code-to-test mapping
+      - catalogue review
+    evidence:
+      - src/errors.ts
+      - tests/gates.test.ts
+      - docs/errors.md
+    status: specified
+    failure: an agent envelope promises an unreachable code
+
+  - id: SURE-DOC-020
+    title: Unknown features fail closed
+    statement: >
+      Unknown or unsupported layout features fail closed with a stable code; they
+      are never silently ignored. Current gap: unknown top-level fields are
+      ignored, mode flow is treated as fixed, and a sections array produces an
+      empty sheet instead of E_LAYOUT or E_ELEMENT.
+    type: safety
+    enforcement:
+      - strict schema validation
+      - feature gates
+    evidence:
+      - src/layout.ts
+      - tests/invariants.test.ts
+    status: specified
+    failure: silent omission or blank output
+
+  - id: SURE-DOC-021
+    title: Layout schema version and deprecation
+    statement: >
+      Layouts carry an explicit schema version; incompatible versions and
+      deprecated fields are rejected or migrated per a documented policy, and
+      the behaviour is testable before rendering. Current gap: no version field
+      or migration policy exists.
+    type: compat
+    enforcement:
+      - schema version check
+      - migration map
+    evidence:
+      - src/layout.ts
+      - package.json
+    status: specified
+    failure: silent misinterpretation of a future layout
+
+  - id: SURE-DOC-022
+    title: Figure accessible name and description
+    statement: >
+      Every figure exposes role img, title and desc wired by aria-labelledby,
+      escaped title/desc text, and a data-table fallback.
+    type: accessibility
+    enforcement:
+      - fixed figure template
+      - escaped text
+    evidence:
+      - tests/render.test.ts
+      - tests/invariants.test.ts
+    status: tested
+    failure: n/a (structure assertion)
+
+  - id: SURE-DOC-023
+    title: Table headers are programmatically associated
+    statement: >
+      Every data-table header cell is programmatically associated with its column
+      (scope col or equivalent), and the table has an accessible caption or name.
+      Current gap: th is emitted without scope and the main table has no caption.
+    type: accessibility
+    enforcement:
+      - fixed table template
+    evidence:
+      - src/render.ts
+      - docs/acceptance.md
+    status: specified
+    failure: a screen reader cannot associate headers with cells
+
+  - id: SURE-DOC-024
+    title: Zero runtime dependencies and no I/O
+    statement: >
+      The shipped package has zero runtime dependencies and src/ imports no Node
+      built-in, DOM, network or process API; all host interaction is through
+      explicit inputs (data, oracle) and returned strings.
+    type: security
+    enforcement:
+      - empty dependencies
+      - source audit
+    evidence:
+      - package.json
+      - src/index.ts
+    status: implemented
+    failure: n/a (audit); no CI gate yet
+
+  - id: SURE-DOC-025
+    title: Typography has one source of truth
+    statement: >
+      The checked-in map equals the installed sure-ui SURE_TYPOGRAPHY, token
+      names are derived from it, and an unresolvable token fails E_FONT when an
+      oracle is used rather than substituting a host font.
+    type: compat
+    enforcement:
+      - generated module and check:typography
+      - wrapped oracle
+    evidence:
+      - tests/format.test.ts
+      - scripts/check-typography.mjs
+      - tests/render.test.ts
+    status: tested
+    failure: E_FONT
+
+  - id: SURE-DOC-026
+    title: Paper normalisation
+    statement: >
+      Paper input is normalised exactly once: in/mm/pt and named sizes for the
+      same page produce identical canonical point sizes, converted values round
+      to four decimals, landscape swaps after conversion, and unit slips fail
+      E_PAPER.
+    type: determinism
+    enforcement:
+      - resolvePaperSize and sheetFrame
+      - round4
+    evidence:
+      - tests/layout.test.ts
+    status: tested
+    failure: E_PAPER
+
+  - id: SURE-DOC-027
+    title: sure-ui styling contract
+    statement: >
+      The renderer emits only class names declared by the installed sure-ui
+      document, figure and table blocks; it never invents a family, class or
+      typography custom property.
+    type: compat
+    enforcement:
+      - fixed class strings
+      - allowlist test
+    evidence:
+      - tests/render.test.ts
+    status: tested
+    failure: unstyled or foreign class in output
+
+  - id: SURE-DOC-028
+    title: Phase D evidence is renderer-backed
+    statement: >
+      Phase D demo and coverage evidence is reproducible from this repository and
+      linked to the exact renderDocument call it proves. Current gap: the Phase D
+      matrix lives in sure-store and its document-part demos are hand-built
+      contract HTML, not output of this renderer; there is no Phase D artefact in
+      this repo.
+    type: process
+    enforcement:
+      - cross-repo evidence links
+      - renderer-backed demo
+    evidence:
+      - "sure-store:components/COVERAGE.md"
+      - "sure-store:components/demos/"
+      - docs/plan.md
+    status: specified
+    failure: a green matrix that does not exercise the renderer
+
+  - id: SURE-DOC-029
+    title: Synthetic fixtures and no secrets
+    statement: >
+      Fixtures and examples are synthetic, seeded and free of secrets or PII;
+      synthetic true and a seed are enforced, and the security scan runs on
+      commit and in CI.
+    type: security
+    enforcement:
+      - check:examples
+      - security-check.mjs
+      - CI workflows
+    evidence:
+      - tests/generator.test.ts
+      - tests/gates.test.ts
+      - scripts/check-examples.mjs
+      - .github/workflows/security.yml
+    status: tested
+    failure: check:examples or security gate failure
+
+  - id: SURE-DOC-030
+    title: Exports resolve
+    statement: >
+      Every subpath in the exports map resolves to a built file with matching
+      types, and the package root re-exports the documented symbols.
+    type: compat
+    enforcement:
+      - check:exports in verify and CI
+    evidence:
+      - tests/gates.test.ts
+      - package.json
+      - src/index.ts
+    status: tested
+    failure: check:exports failure
+
+open_items:
+  - id: OPEN-SURE-DOC-001
+    question: Implement flow mode (measurement, cuts, repeated furniture, keep-together, section marks) or remove mode flow from accepted input until it exists.
+    owner: sure-document
+    due: 2026-12-31
+  - id: OPEN-SURE-DOC-002
+    question: Escape or validate figure.id, align and every CSS/attribute value; add passing negative tests and flip the it.fails pins.
+    owner: sure-document
+    due: 2026-12-15
+  - id: OPEN-SURE-DOC-003
+    question: Replace sanitizeSvg with one named, exported allowlist-based safe primitive, or require a host sanitiser for inline SVG.
+    owner: sure-document
+    due: 2026-12-31
+  - id: OPEN-SURE-DOC-004
+    question: Decide the external-image policy — inline/data URI only, host allowlist, or reject src with E_ASYNC.
+    owner: sure-document
+    due: 2026-12-15
+  - id: OPEN-SURE-DOC-005
+    question: Add a layout schema version, a strict unknown-field policy and a deprecation/migration map.
+    owner: sure-document
+    due: 2027-01-15
+  - id: OPEN-SURE-DOC-006
+    question: Make unknown features fail closed (E_LAYOUT or E_ELEMENT), including sections, instead of silently ignoring them.
+    owner: sure-document
+    due: 2026-12-15
+  - id: OPEN-SURE-DOC-007
+    question: Implement table continuation (thead repetition, no row split, total-height overflow) or fail E_LAYOUT for a table taller than the body.
+    owner: sure-document
+    due: 2027-01-15
+  - id: OPEN-SURE-DOC-008
+    question: Complete the numbering plan — scope/restart, blank verso, pages[], section marks and TOC fixed point.
+    owner: sure-document
+    due: 2027-01-15
+  - id: OPEN-SURE-DOC-009
+    question: Resolve catalog-only codes — implement and test E_GUARD, E_TOC and the rest, or remove them until their phase lands.
+    owner: sure-document
+    due: 2026-12-15
+  - id: OPEN-SURE-DOC-010
+    question: Add CI gates for no eval/Function/import(), no Node imports in src/, and an empty runtime dependency set.
+    owner: sure-document
+    due: 2026-12-15
+  - id: OPEN-SURE-DOC-011
+    question: Make scripts/bench.mjs fail when the A13 250 ms / 200 KB budget is exceeded, and record the host.
+    owner: sure-document
+    due: 2026-12-31
+  - id: OPEN-SURE-DOC-012
+    question: Add scope col or equivalent and a caption/name to data tables; obtain browser/a11y evidence for the printable fallback.
+    owner: sure-document
+    due: 2026-12-31
+  - id: OPEN-SURE-DOC-013
+    question: Make Phase D evidence renderer-backed and migrate stale examples (field, P:/F:, sections, data.record) or mark them non-runnable.
+    owner: sure-document and sure-store
+    due: 2026-12-31
+  - id: OPEN-SURE-DOC-014
+    question: Put A12/A19/A21/A31/A33 browser/PDF checks in the consumer suite and link results here; do not claim print fidelity before then.
+    owner: consumer and hub
+    due: 2027-01-15
+  - id: OPEN-SURE-DOC-015
+    question: The ported 150/42/19-element fixed corpus named by Phase 4 does not exist; add golden fixtures or correct the A1 claim.
+    owner: sure-document and product
+    due: 2027-01-15
+  - id: OPEN-SURE-DOC-016
+    question: Require an oracle for any table render, or accept that text row-fit is unmeasured, and document the consumer obligation.
+    owner: sure-document
+    due: 2026-12-31
+  - id: OPEN-SURE-DOC-017
+    question: Decide whether an ISO string with a trailing offset is wall-clock (current, offset ignored) or an instant to convert; add a test and document it.
+    owner: sure-document
+    due: 2026-12-31
