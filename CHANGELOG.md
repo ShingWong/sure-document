@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.2] - 2026-12-15
+
+### Release plumbing
+
+- Add the `repository` and `publishConfig` fields required for npm OIDC trusted
+  publishing / sigstore provenance verification; no runtime or API changes.
+
 ## [0.2.1] - 2026-12-15
 
 ### Release plumbing

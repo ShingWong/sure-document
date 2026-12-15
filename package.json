@@ -1,7 +1,7 @@
 {
   "name": "@shing.wong/sure-document",
-  "version": "0.2.1",
-  "description": "Layout + rows to print-ready HTML — deterministic, dependency-free documents for the sure stack.",
+  "version": "0.2.2",
+  "description": "Layout + rows to print-ready HTML \u2014 deterministic, dependency-free documents for the sure stack.",
   "license": "MIT",
   "author": "ShingWong",
   "type": "module",
@@ -50,5 +50,12 @@
   },
   "engines": {
     "node": ">=20"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ShingWong/sure-document.git"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }
