@@ -1,20 +1,22 @@
 # sure-document — invariant spec
 
 > Status: specified
-> Owner: `sure-document` owner (OpenCode subagent) · Version: 0.1.0 · License: MIT
+> Owner: `sure-document` owner (OpenCode subagent) · Version: 0.2.0 · License: MIT
 > Depends on: `@shing.wong/sure-ui` (classes + typography), `sure-state` (rows),
 > `sure-factor` / `sure-store` (catalog) · Consumers: `sure-mail` print,
 > `sure-store` document parts, future reports
 > Brain: `sure-document` (`positronic_* --dir <sure-document checkout>`)
 
-**Evidence snapshot:** 2026-11-30, `HEAD aa3ce60`. `npm run verify` is green
-(lint, build, 111 tests: 100 baseline + 11 invariant-evidence tests,
-error/typography/docs/examples/exports gates); `npm run
-bench` was also run locally. The repository currently implements the **fixed-mode
-renderer only**: flow pagination, a table-of-contents fixed point, section
-numbering and the CLI are specified but not implemented. This spec marks those
-statements `specified`, never `tested` or `hardened`, and records the
-reproductions of the gaps it found.
+**Evidence snapshot:** 2026-12-15, version `0.2.0`. `npm run verify` is green
+(lint, build, 129 tests: layout, format, render, generator, gates, invariants,
+flow tables and guards, error/typography/docs/examples/exports gates);
+`npm run bench` enforces the 100-row Trial Balance 5-run median `< 10 ms`
+(measured ~0.78 ms locally on Linux x64). The repository implements fixed mode
+plus **flow-mode table pagination** (physical body margins, repeated `<thead>`,
+carried/brought-forward and total bands, accounting negatives) and
+**closed-grammar `layout.guards`** with fail-closed `E_GUARD`. Full section flow,
+keep-together sections, section marks, the TOC fixed point and the CLI remain
+specified but not implemented.
 
 ---
 
@@ -68,15 +70,16 @@ Without a new spec revision, `sure-document` must never become:
 
 | Contract | Version | Shape | Consumers |
 |---|---|---|---|
-| `renderDocument` | 0.1.0 | `({layout, data?, oracle?}) -> {sheets: string[], html: string, sheetCount: number}` | hosts, `sure-mail` print |
-| `renderPanel` | 0.1.0 | one-panel convenience; same result as `renderDocument` | fragments/coupons |
-| `parseLayout` / `bodyBox` | 0.1.0 | `unknown -> Layout`; `Sheet -> {width,height,x,y}` | hosts, tests |
-| `PAPER_SIZES` | 0.1.0 | ten named portrait sizes in points | hosts, agents |
-| `evaluate` | 0.1.0 | `(expr, {params?, row?}) -> string \| number \| null` | renderer, hosts |
-| `formatCurrency` / `formatNumber` / `formatDate` | 0.1.0 | declared pattern + typed value -> string | renderer, hosts |
-| `createMeasurementOracle` / `MeasurementOracle` | 0.1.0 | injected text measurement; resolves sure-ui tokens | flow renderer (future), hosts |
-| `DocumentError` / `ERROR_CODES` | 0.1.0 | `{code, message, hint?, details?}`; 20 stable codes | hosts, agent envelopes |
-| Package exports | 0.1.0 | `.`, `./layout`, `./format` (`{types, import}`) | all consumers |
+| `renderDocument` | 0.2.0 | `({layout, data?, oracle?}) -> {sheets: string[], html: string, sheetCount: number}` | hosts, `sure-mail` print |
+| `renderPanel` | 0.2.0 | one-panel convenience; same result as `renderDocument` | fragments/coupons |
+| `parseLayout` / `bodyBox` | 0.2.0 | `unknown -> Layout`; `Sheet -> {width,height,x,y}` | hosts, tests |
+| `PAPER_SIZES` | 0.2.0 | ten named portrait sizes in points | hosts, agents |
+| `evaluate` | 0.2.0 | `(expr, {params?, row?}) -> string \| number \| null` | renderer, hosts |
+| `evaluateGuard` | 0.2.0 | `(rule, {params?, rows?, row?}) -> boolean`; closed guard grammar | renderer, hosts |
+| `formatCurrency` / `formatNumber` / `formatDate` | 0.2.0 | declared pattern + typed value -> string; optional `{accounting: true}` | renderer, hosts |
+| `createMeasurementOracle` / `MeasurementOracle` | 0.2.0 | injected text measurement; resolves sure-ui tokens; drives flow table cuts | renderer, hosts |
+| `DocumentError` / `ERROR_CODES` | 0.2.0 | `{code, message, hint?, details?}`; 20 stable codes | hosts, agent envelopes |
+| Package exports | 0.2.0 | `.`, `./layout`, `./format` (`{types, import}`) | all consumers |
 | Layout schema version | — | **no version field today** (`OPEN-SURE-DOC-005`) | hosts, agents |
 
 ### 4.1 Error taxonomy
@@ -87,11 +90,11 @@ in both directions by `scripts/check-errors.mjs`.
 
 Codes with a current raise site in `src/`:
 `E_LAYOUT`, `E_ELEMENT`, `E_EXPR`, `E_SCOPE_INVALID`, `E_DATA`, `E_FORMAT`,
-`E_FONT`, `E_PAGE`, `E_PAPER`, `E_BINDING`, `E_NUMBERING`, `E_SCALE`.
+`E_FONT`, `E_GUARD`, `E_PAGE`, `E_PAPER`, `E_BINDING`, `E_NUMBERING`, `E_SCALE`.
 
-Codes catalogued but with **no raise site** in 0.1.0 (see `SURE-DOC-019`):
-`E_GUARD`, `E_FIXTURE`, `E_TOC`, `E_BLEED`, `E_IMPOSITION`, `E_ASYNC`,
-`ECONFIRM`, `EINTERACTIVE`.
+Codes catalogued but with **no raise site** in 0.2.0 (see `SURE-DOC-019`):
+`E_FIXTURE`, `E_TOC`, `E_BLEED`, `E_IMPOSITION`, `E_ASYNC`, `ECONFIRM`,
+`EINTERACTIVE`.
 
 `DocumentError` does not carry `retryable` or `exitCode`; the host builds the
 `--agent` envelope. There is no library-emitted event journal in 0.1.0.
@@ -126,19 +129,19 @@ Status vocabulary: `proposed` → `specified` → `implemented` → `tested` →
 | `SURE-DOC-005` | Raw markup is possible only through one named, exported safe primitive; the only raw field today is `image.svg`, and its sanitiser must remove scripts, event handlers, `javascript:` URLs, nested documents and external references. **Current gap:** `sanitizeSvg` is private and removes only `<script>`, `on*=` and the literal `javascript:`; `<foreignObject>`, `<iframe>`, `<object>`, `style` and external `href` survive. | security | one audited function; allowlist, not denylist | `src/render.ts` (`sanitizeSvg`); gap pin in `tests/invariants.test.ts`; `OPEN-SURE-DOC-003` | specified |
 | `SURE-DOC-006` | Emitted HTML references no network resource: no `<link>`, `@import`, external stylesheet/script/font, or non-inline image. **Current gap:** `image.src` is emitted as `<img src="https://…">` unchanged, so a layout can force a network fetch and a reprint can depend on a remote asset. | security | source audit + output scan | `src/render.ts` image branch; gap pin in `tests/invariants.test.ts`; `OPEN-SURE-DOC-004` | specified |
 | `SURE-DOC-007` | The rendered document owns `@page` with the canonical point size and margins (`size: Wpt Hpt; margin: Tpt Rpt Bpt Lpt`); named/custom sizes normalise once to points and orientation swaps dimensions before serialisation. | compat | single `@page` builder; unit conversion at parse | `tests/render.test.ts` — `@page` test; `tests/layout.test.ts` — paper tests | tested |
-| `SURE-DOC-008` | Currency, number and date output is a pure function of the declared pattern and typed value: `¤` prints `$`, grouping/decimals come from the pattern, ISO date strings parse as wall-clock parts (a trailing `Z`/offset is accepted but not applied), a `Date` is read in UTC with an optional fixed offset, the default timezone is UTC, and host `TZ`/`Intl` cannot change the bytes. | determinism | pattern formatters; no `Intl`; fixed-offset only | `tests/format.test.ts` — formatting and purity suites; `OPEN-SURE-DOC-017` | tested |
+| `SURE-DOC-008` | Currency, number and date output is a pure function of the declared pattern and typed value: `¤` prints `$`, grouping/decimals come from the pattern, ISO date strings parse as wall-clock parts (a trailing `Z`/offset is accepted but not applied), a `Date` is read in UTC with an optional fixed offset, the default timezone is UTC, and host `TZ`/`Intl` cannot change the bytes. With `accounting: true`, negatives print in parentheses (`(1,234.56)`, `($1,234.56)`) while the default remains minus. | determinism | pattern formatters; no `Intl`; fixed-offset only | `tests/format.test.ts` — formatting, accounting and purity suites; `OPEN-SURE-DOC-017` | tested |
 | `SURE-DOC-009` | At default options a 40-row statement renders in under 250 ms and under 200 KB of HTML (A13); the benchmark reports the measurement and its host. **Current gap:** `scripts/bench.mjs` prints numbers but does not fail on a threshold. | resource | benchmark script; README budget | `scripts/bench.mjs`; `README.md` Performance; local run 2026-11-30: 0.064 ms median, 6 113 B; `OPEN-SURE-DOC-011` | implemented |
 | `SURE-DOC-010` | A document returns one top-level sheet sibling per physical sheet: `sheets.length === sheetCount`, each entry starts with one `sure-document__sheet` section and ends with `</section>`, and no sheet is nested inside another. | compat | panel partition; flat assembly | `tests/render.test.ts` — “emits one flat sheet sibling per panel” | tested |
 | `SURE-DOC-011` | For fixed panels, “Page N of M” is derived from the completed sheet set, not a browser counter: `firstPage: hide` suppresses display without changing M; `origin: content` excludes sheet 1 from both N and M; `startAt` shifts the printed number; `style` changes display only. | compat | numbering arithmetic over `sheetCount` | `tests/render.test.ts` — “prints a true Page N of M” | tested |
-| `SURE-DOC-012` | In `flow` mode the renderer measures content with the injected oracle, cuts it into sheets of the declared body height, repeats header/footer per sheet, moves rather than splits a keep-together group, and emits section marks. **Current gap:** flow mode is not implemented; `mode: "flow"` is accepted and rendered as a fixed layout. | compat | pagination pass (not present) | `docs/plan.md` Phase 5; reproduced: `examples/flow-rows-40.json` renders one empty sheet; `OPEN-SURE-DOC-001` | specified |
-| `SURE-DOC-013` | A table row taller than the printable body fails `E_LAYOUT` rather than being clipped, whether the overflow is declared (`h > body.height`) or measured by the injected oracle. | safety | `assertRowsFit` before table emission | `tests/render.test.ts` — “refusing an oversized row” (declared and measured) | tested |
-| `SURE-DOC-014` | A table spanning more than one sheet repeats its `<thead>` on every continued sheet, never splits a `<tr>` across a boundary, and either continues or fails `E_LAYOUT` when its rows exceed one body; no row or cell is silently dropped. **Current gap:** tables render as one unpartitioned block; total table height is not checked against the body. | compat | continuation pass (not present) | `docs/design.md` §9.3; `docs/acceptance.md` A33; `OPEN-SURE-DOC-007` | specified |
-| `SURE-DOC-015` | The expression grammar is closed: scoped references (`@`/`root.`, `.`/`row.`, `totals.`, `rows.` as an aggregate range), numeric literals, `sum/sub/mul/div/avg` and `ifpresent` only. Unknown forms fail `E_EXPR`; bare names, removed `P:`/`F:` forms and out-of-scope references fail `E_SCOPE_INVALID`. | security | hand-written micro-parser; no third-party AST | `tests/format.test.ts` — 14 grammar tests; `tests/render.test.ts` — stable-code test | tested |
+| `SURE-DOC-012` | In `flow` mode flowing `table` rows are measured with the injected oracle (or explicit `rowHeight` / deterministic line metrics), cut into sheets inside the physical body box, repeat `<thead>` per continued sheet and carry furniture/page numbers per sheet. **Current gap:** full section flow (keep-together sections, section marks, blank verso/TOC) is not implemented; flow layouts without tables still use the fixed path. | compat | `planFlowTable` in `src/flow.ts`; `renderFlowSheets` in `src/render.ts` | `tests/flow.test.ts` — multi-sheet table, margins, Page N of M; `docs/plan.md` Phase 5; `OPEN-SURE-DOC-001` | tested (tables) / specified (sections) |
+| `SURE-DOC-013` | A table row taller than the printable body fails `E_LAYOUT` rather than being clipped, whether the overflow is declared (`h > body.height`) or measured by the injected oracle. | safety | `assertRowsFit` before fixed table emission; `planFlowTable` per-slice fit checks | `tests/render.test.ts` — “refusing an oversized row” (declared and measured); `tests/flow.test.ts` — measured row overflow | tested |
+| `SURE-DOC-014` | A table spanning more than one sheet repeats its `<thead>` on every continued sheet, never splits a `<tr>` across a boundary, and continues every row; optional brought/carried/total bands consume height and cannot cross the bottom margin. | compat | `planFlowTable` + `renderFlowTableSlice` | `tests/flow.test.ts` — 100-row table, oracle cuts, carry-band reconciliation; `docs/acceptance.md` A33; `docs/design.md` §16 | tested |
+| `SURE-DOC-015` | The expression grammar is closed: scoped references (`@`/`root.`, `.`/`row.`, `totals.`, `rows.` as an aggregate range), numeric literals, `sum/sub/mul/div/avg` and `ifpresent` only. Unknown forms fail `E_EXPR`; bare names, removed `P:`/`F:` forms and out-of-scope references fail `E_SCOPE_INVALID`. The guard grammar is a separate closed micro-parser with arithmetic/comparison/logical operators and `count`, with a failing guard throwing `E_GUARD`. | security | hand-written micro-parsers (`src/format.ts`, `src/guard.ts`); no `eval`/`Function` | `tests/format.test.ts` — 14 grammar tests; `tests/guard.test.ts` — guard grammar and `E_GUARD`; `tests/render.test.ts` — stable-code test | tested |
 | `SURE-DOC-016` | The package contains no `eval`, `new Function`, dynamic `import()` or code-generation path; expression evaluation is the fixed micro-parser. | security | source audit; dependency-free runtime | `src/format.ts`; repository grep for `eval`/`new Function` = 0 hits; `OPEN-SURE-DOC-010` (no CI gate) | implemented |
 | `SURE-DOC-017` | A layout that fails validation produces no partial document: `parseLayout` runs before any sheet is returned, and every validated failure throws `DocumentError` with a catalogue code. | safety | parse-then-render order; `DocumentError` only | `src/render.ts` (`renderDocument` calls `parseLayout` first); `tests/render.test.ts` — stable codes; `tests/layout.test.ts` — malformed layouts | tested |
 | `SURE-DOC-018` | The diagnostic catalogue is bidirectional and versioned: every code declared in `src/` has a row in `docs/errors.md`, every row has a code, duplicates fail, and the check runs in `verify`/CI. | compat | `scripts/check-errors.mjs`; `check:errors` in `verify` | `tests/gates.test.ts` — `checkErrorCodes`; `docs/errors.md`; `.github/workflows/ci.yml` | tested |
-| `SURE-DOC-019` | Every catalogue code is reachable by a path and covered by a test that raises it; catalog-only promises are not left in `ERROR_CODES`. **Current gap:** eight codes (`E_GUARD`, `E_FIXTURE`, `E_TOC`, `E_BLEED`, `E_IMPOSITION`, `E_ASYNC`, `ECONFIRM`, `EINTERACTIVE`) have no raise site or test. | compat | code→test mapping; catalogue review | `src/errors.ts`; `tests/gates.test.ts`; `docs/errors.md`; `OPEN-SURE-DOC-009` | specified |
-| `SURE-DOC-020` | Unknown or unsupported layout features fail closed with a stable code; they are never silently ignored. **Current gap:** unknown top-level fields are ignored, `mode: "flow"` is treated as fixed, and a `sections` array produces an empty sheet instead of `E_LAYOUT`/`E_ELEMENT`. | safety | strict schema validation; feature gates | `src/layout.ts` (`parseLayout`); reproduced on 2026-11-30; `OPEN-SURE-DOC-006` | specified |
+| `SURE-DOC-019` | Every catalogue code is reachable by a path and covered by a test that raises it; catalog-only promises are not left in `ERROR_CODES`. **Current gap:** seven codes (`E_FIXTURE`, `E_TOC`, `E_BLEED`, `E_IMPOSITION`, `E_ASYNC`, `ECONFIRM`, `EINTERACTIVE`) have no raise site or test; `E_GUARD` is now raised by `layout.guards`. | compat | code→test mapping; catalogue review | `src/errors.ts`; `tests/gates.test.ts`; `tests/guard.test.ts`; `docs/errors.md`; `OPEN-SURE-DOC-009` | implemented |
+| `SURE-DOC-020` | Unknown or unsupported layout features fail closed with a stable code; they are never silently ignored. **Current gap:** unknown top-level fields are still ignored and a legacy `sections` array produces an empty sheet instead of `E_LAYOUT`/`E_ELEMENT`; unknown `mode` now fails `E_LAYOUT` and fixed-mode `carryForward` fails `E_LAYOUT`. | safety | strict schema validation; feature gates | `src/layout.ts` (`parseLayout`); `tests/layout.test.ts`; `tests/flow.test.ts`; `OPEN-SURE-DOC-006` | implemented |
 | `SURE-DOC-021` | Layouts carry an explicit schema version; incompatible versions and deprecated fields are rejected or migrated per a documented policy, and the behaviour is testable before rendering. **Current gap:** no `version` field or migration policy exists; only the package semver identifies the contract. | compat | schema version check; migration map | `src/layout.ts`; `package.json`; `OPEN-SURE-DOC-005` | specified |
 | `SURE-DOC-022` | Every figure exposes an accessible name and description: `role="img"`, `<title>`/`<desc>` wired by `aria-labelledby`, escaped title/desc text, and a data-table fallback. | accessibility | fixed figure template; escaped text | `tests/render.test.ts` — accessible figures; `src/render.ts` (`renderFigure`) | tested |
 | `SURE-DOC-023` | Every data-table header cell is programmatically associated with its column (`scope="col"` or equivalent), and the table has an accessible caption/name. **Current gap:** `<th>` is emitted without `scope` and the main table has no `<caption>`. | accessibility | fixed table template | `src/render.ts` (`renderTable`); `docs/acceptance.md` A7; `OPEN-SURE-DOC-012` | specified |
@@ -330,12 +333,14 @@ component fixture through `renderDocument` is `OPEN-SURE-DOC-013`.
 | Declared or oracle-measured row taller than body | `E_LAYOUT` | fail closed |
 | Unresolvable typography token **when an oracle is supplied** | `E_FONT` | fail closed |
 | No oracle supplied | table row-fit is checked only against the declared table height; text overflow is not measured | documented gap (`OPEN-SURE-DOC-016`) |
-| `mode: "flow"` or a `sections` array | accepted and rendered as a fixed layout; may produce one empty sheet | **gap** (`SURE-DOC-012`/`020`) |
+| `mode: "flow"` with a `table` | paginated across sheets inside the body box; repeated `<thead>`; optional carry bands | implemented (`SURE-DOC-012`/`014`) |
+| `mode: "flow"` without tables, or a legacy `sections` array | rendered as a fixed layout / empty sheet | **gap** (`SURE-DOC-012`/`020`) |
+| Guard evaluates false or non-boolean | `E_GUARD` before any sheet is emitted | fail closed (`SURE-DOC-015`, A5) |
 | Unknown layout field | silently ignored | **gap** (`SURE-DOC-020`) |
 | `image.src` with a network URL | emitted as-is | **gap** (`SURE-DOC-006`) |
 | SVG containing `foreignObject`/`iframe`/external href | passes the current sanitiser | **gap** (`SURE-DOC-005`) |
-| Table total height > body | overflows the sheet; no error, no continuation | **gap** (`SURE-DOC-014`) |
-| Catalogued code with no path (`E_GUARD`, `E_TOC`, …) | unreachable | **gap** (`SURE-DOC-019`) |
+| Fixed table total height > body | overflows the sheet; no error, no continuation | **gap** (`SURE-DOC-014`) |
+| Catalogued code with no path (`E_TOC`, `E_FIXTURE`, …) | unreachable | **gap** (`SURE-DOC-019`) |
 | A parameter is `null` under an `ifpresent` guard | blank value, document prints | documented behaviour |
 | A figure has no series | empty plot frame with axes | documented behaviour |
 | Zero rows | header + design's empty body | documented behaviour |
@@ -395,16 +400,17 @@ deviations, not sanctioned degradation; each has an OPEN item.
 
 | Layer | Required for `hardened` | Current evidence |
 |---|---|---|
-| Unit | yes | 111 Vitest tests (100 baseline + 11 invariant evidence) across layout, format, render, generator, gates and invariants |
+| Unit | yes | 129 Vitest tests across layout, format, render, generator, gates, invariants, flow tables and guards |
 | Determinism | yes | byte-identical render; stubbed clock/Intl/fetch/random |
 | Escaping — text nodes | yes | positive and negative (`<script>` escaped) |
 | Escaping — attributes/CSS/raw SVG | yes | **gap pins only** (`it.fails`), not passing evidence |
 | Expression grammar / no `eval` | yes | grammar tests; source audit (no static gate) |
 | Diagnostics | yes | bidirectional sync; **reachability not tested** |
 | Pagination — fixed | yes | panel siblings, page numbers, row fit |
-| Pagination — flow/table continuation | yes | **absent** |
+| Pagination — flow/table continuation | yes | `tests/flow.test.ts` — 100-row table, oracle cuts, carry bands |
+| Guards — closed grammar | yes | `tests/guard.test.ts` — pass, fail `E_GUARD`, scope/syntax errors |
 | Accessibility | yes | figure `<title>/<desc>`; **table `scope` absent** |
-| Performance | yes | benchmark reports; **no threshold assertion** |
+| Performance | yes | `tests/flow.test.ts` 5-run median `< 10 ms`; `npm run bench` threshold gate |
 | Browser/PDF (A12/A19/A21/A31/A33) | yes for print-fidelity claims | **consumer suite only, not here** |
 | Adversarial/negative | yes | injection casts above; gap pins |
 | Property/fuzz | recommended | none |
@@ -412,8 +418,8 @@ deviations, not sanctioned degradation; each has an OPEN item.
 Commands run for this spec (local, 2026-11-30):
 
 ```text
-npm run verify     # PASS: lint, build, 111 tests, errors, typography, docs, examples, exports
-npm run bench      # PASS: 40-row statement 0.064 ms median, 6 113 B
+npm run verify     # PASS: lint, build, 129 tests, errors, typography, docs, examples, exports
+npm run bench      # PASS: 100-row Trial Balance 5-run median 0.783 ms (< 10 ms)
 grep -rnE "\beval\b|new Function|Function\(" src        # 0 hits
 grep -rnE "from ['\"]node:|require\(" src               # 0 hits
 ```
@@ -426,15 +432,15 @@ threshold) are exactly why.
 
 | ID | Question | Owner | Due |
 |---|---|---|---|
-| `OPEN-SURE-DOC-001` | Implement flow mode (measurement, cuts, repeated furniture, keep-together, section marks) or remove `mode: "flow"` from the accepted input until it exists. | `sure-document` | 2026-12-31 |
+| `OPEN-SURE-DOC-001` | Flow-table pagination shipped in 0.2.0; remaining scope: full section flow (keep-together sections, section marks, blank verso) or reject `sections` with `E_LAYOUT`. | `sure-document` | 2027-01-31 |
 | `OPEN-SURE-DOC-002` | Escape/validate `figure.id`, `align`, and every CSS/attribute value; add passing negative tests and flip the `it.fails` pins. | `sure-document` | 2026-12-15 |
 | `OPEN-SURE-DOC-003` | Replace `sanitizeSvg` with one named, exported allowlist-based safe primitive (or accept inline SVG only through a host sanitiser) and document the contract. | `sure-document` + security | 2026-12-31 |
 | `OPEN-SURE-DOC-004` | Decide the external-image policy: inline/data URI only, host-provided allowlist, or reject `src` with `E_ASYNC`. | `sure-document` | 2026-12-15 |
 | `OPEN-SURE-DOC-005` | Add a layout schema `version`, a strict unknown-field policy, and a deprecation/migration map. | `sure-document` + hub | 2027-01-15 |
 | `OPEN-SURE-DOC-006` | Make unknown features fail closed (`E_LAYOUT`/`E_ELEMENT`), including `sections`, instead of silently ignoring them. | `sure-document` | 2026-12-15 |
-| `OPEN-SURE-DOC-007` | Implement table continuation (`<thead>` repetition, no row split, total-height overflow) or fail `E_LAYOUT` for any table taller than the body. | `sure-document` | 2027-01-15 |
+| `OPEN-SURE-DOC-007` | Flow table continuation shipped in 0.2.0; fixed-mode tables still render as one block (declared height over body fails `E_LAYOUT`). | `sure-document` | 2027-01-15 |
 | `OPEN-SURE-DOC-008` | Complete the numbering plan: `scope`/`restart`, blank verso, `pages[]`, section marks, TOC fixed point. | `sure-document` | 2027-01-15 |
-| `OPEN-SURE-DOC-009` | Resolve catalog-only codes: implement and test `E_GUARD`/`E_TOC`/… or remove them from `ERROR_CODES` until their phase lands. | `sure-document` | 2026-12-15 |
+| `OPEN-SURE-DOC-009` | `E_GUARD` is now implemented and tested; resolve remaining catalog-only codes (`E_FIXTURE`, `E_TOC`, `E_BLEED`, `E_IMPOSITION`, `E_ASYNC`, `ECONFIRM`, `EINTERACTIVE`). | `sure-document` | 2026-12-31 |
 | `OPEN-SURE-DOC-010` | Add CI gates for no `eval`/`Function`/`import()`, no Node imports in `src/`, and an empty runtime dependency set. | `sure-document` | 2026-12-15 |
 | `OPEN-SURE-DOC-011` | Make `scripts/bench.mjs` fail when A13's 250 ms/200 KB budget is exceeded, and record the host with the result. | `sure-document` | 2026-12-31 |
 | `OPEN-SURE-DOC-012` | Add `scope="col"` (or equivalent) and a caption/name to data tables; obtain browser/a11y evidence for the printable fallback. | `sure-document` + sure-ui | 2026-12-31 |
@@ -449,3 +455,4 @@ threshold) are exactly why.
 | Date | Change | Version |
 |---|---|---|
 | 2026-11-30 | Initial invariant spec. Separated fixed-mode facts from flow/TOC/print-fidelity intentions; recorded context-escaping, external-resource, flow-pagination, table-continuation, schema-version, catalogue-reachability and Phase D gaps. Added `tests/invariants.test.ts` gap pins: no runtime behaviour changed. | 0.1.0 |
+| 2026-12-15 | Added flow table pagination, carry bands, accounting negatives and closed-grammar `E_GUARD` guards (`WO-2.4`). Updated contracts, invariants 008/012/013/014/015/019/020, failure table, test plan and evidence snapshot. | 0.2.0 |

@@ -199,9 +199,9 @@ and sure-ui publish, so `check:exports` is the same script pattern:
 
 | Subpath | Symbol | Purpose |
 |---|---|---|
-| `.` | `renderDocument`, `renderPanel` | layout + data → HTML |
-| `./layout` | `PageLayout`, `Band`, `Element` | the element model |
-| `./format` | `evaluate`, `formatCurrency`, `formatDate` | expressions and the formatters the designs declare |
+| `.` | `renderDocument`, `renderPanel`, `evaluateGuard` | layout + data → HTML; closed-grammar guard evaluation |
+| `./layout` | `Layout`, `Band`, `Element`, `TableColumn`, `TableCarryForward` | the element model, including flow-table geometry and carry bands |
+| `./format` | `evaluate`, `formatCurrency`, `formatNumber`, `formatDate` | expressions and the formatters the designs declare (including `{accounting: true}`) |
 
 A **generated** report module follows sure-factor's client-target precedent
 (`components/form.ts`): `renderReport`, the layout data as an export, and

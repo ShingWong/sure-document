@@ -6,11 +6,11 @@ part: sure-document
 dir: <sure-document checkout>
 owner: sure-document
 spec: docs/INVARIANTS.md
-version: 0.1.0
+version: 0.2.0
 license: MIT
-updated: 2026-11-30
+updated: 2026-12-15
 brain: sure-document
-head: aa3ce60
+head: pending
 runtime:
   dependencies: []
   dev_dependencies:
@@ -19,16 +19,18 @@ runtime:
     - tsx
     - typescript
     - vitest
-  mode: pure-fixed-renderer
-  flow_mode: not-implemented
+  mode: pure-fixed-and-flow-table-renderer
+  flow_mode: tables-implemented-sections-pending
 evidence_snapshot:
-  date: 2026-11-30
-  verify: "npm run verify — PASS (lint, build, 111 tests, all doc/error/export gates)"
-  bench_40_rows:
-    median_ms: 0.064
-    p95_ms: 0.223
-    html_bytes: 6113
-    note: "local run; scripts/bench.mjs has no threshold gate"
+  date: 2026-12-15
+  verify: "npm run verify — PASS (lint, build, 129 tests, all doc/error/export gates)"
+  bench_100_rows_trial_balance:
+    median_ms: 0.801
+    p95_ms: 1.294
+    five_run_median_ms: 0.783
+    budget_ms: 10
+    html_bytes: 36551
+    note: "local Linux x64 run; scripts/bench.mjs enforces the <10 ms 5-run median threshold"
 
 invariants:
   - id: SURE-DOC-001
@@ -160,7 +162,8 @@ invariants:
       come from the pattern, ISO date strings parse as wall-clock parts (a
       trailing Z or offset is accepted but not applied), a Date is read in UTC
       with an optional fixed offset, the default timezone is UTC, and host TZ or
-      Intl cannot change the bytes.
+      Intl cannot change the bytes. With accounting true, negatives print in
+      parentheses ((1,234.56), ($1,234.56)) while the default remains minus.
     type: determinism
     enforcement:
       - pattern formatters
@@ -175,18 +178,20 @@ invariants:
     title: Performance budget
     statement: >
       At default options a 40-row statement renders in under 250 ms and under
-      200 KB of HTML (A13); the benchmark reports the measurement and its host.
-      Current gap: scripts/bench.mjs prints numbers but does not fail on a
-      threshold.
+      200 KB of HTML (A13), and a 100-row flow Trial Balance projection has a
+      5-run median under 10 ms; the benchmark reports the measurement and its
+      host and fails when the Trial Balance budget is exceeded.
     type: resource
     enforcement:
-      - benchmark script
+      - benchmark script threshold gate
+      - tests/flow.test.ts timing assertion
       - README budget
     evidence:
       - scripts/bench.mjs
+      - tests/flow.test.ts
       - README.md
-    status: implemented
-    failure: a silent regression is not caught
+    status: tested
+    failure: benchmark budget exceeded non-zero exit
 
   - id: SURE-DOC-010
     title: Flat sheet siblings
@@ -222,18 +227,21 @@ invariants:
   - id: SURE-DOC-012
     title: Flow pagination and break rules
     statement: >
-      In flow mode the renderer measures content with the injected oracle, cuts
-      it into sheets of the declared body height, repeats header/footer per
-      sheet, moves rather than splits a keep-together group, and emits section
-      marks. Current gap: flow mode is not implemented; mode flow is accepted
-      and rendered as a fixed layout.
+      In flow mode flowing tables measure rows with the injected oracle (or
+      explicit rowHeight / deterministic line metrics), cut into sheets inside
+      the physical body box, repeat thead and furniture per sheet, and emit
+      carry bands inside the body. Current gap: full section flow, keep-together
+      sections, section marks and TOC remain unimplemented; flow layouts without
+      tables still use the fixed path.
     type: compat
     enforcement:
-      - pagination pass (not present)
+      - planFlowTable in src/flow.ts
+      - renderFlowSheets in src/render.ts
     evidence:
+      - tests/flow.test.ts
       - docs/plan.md
       - docs/design.md
-    status: specified
+    status: tested
     failure: blank sheet or overflow instead of pagination
 
   - id: SURE-DOC-013
@@ -254,36 +262,40 @@ invariants:
   - id: SURE-DOC-014
     title: Table continuation across sheets
     statement: >
-      A table spanning more than one sheet repeats its thead on every continued
-      sheet, never splits a tr across a boundary, and either continues or fails
-      E_LAYOUT when its rows exceed one body; no row or cell is silently dropped.
-      Current gap: tables render as one unpartitioned block and total table
-      height is not checked.
+      A flow table spanning more than one sheet repeats its thead on every
+      continued sheet, never splits a tr across a boundary, and continues every
+      row; optional brought/carried/total bands consume measured height and
+      cannot cross the bottom margin. A row or band taller than the body fails
+      E_LAYOUT.
     type: compat
     enforcement:
-      - continuation pass (not present)
+      - planFlowTable + renderFlowTableSlice
     evidence:
+      - tests/flow.test.ts
       - docs/design.md
       - docs/acceptance.md
-    status: specified
+    status: tested
     failure: clipped or overflowing table; silently dropped rows
 
   - id: SURE-DOC-015
-    title: Closed expression grammar
+    title: Closed expression and guard grammars
     statement: >
       The grammar is closed: scoped references (@/root., ./row., totals., rows.
       as an aggregate range), numeric literals, sum/sub/mul/div/avg and
       ifpresent only. Unknown forms fail E_EXPR; bare names, removed P:/F: forms
-      and out-of-scope references fail E_SCOPE_INVALID.
+      and out-of-scope references fail E_SCOPE_INVALID. Guards use a separate
+      closed micro-parser with arithmetic/comparison/logical operators and
+      count; a failing guard throws E_GUARD before any sheet is emitted.
     type: security
     enforcement:
-      - hand-written micro-parser
+      - hand-written micro-parsers (src/format.ts, src/guard.ts)
       - no third-party AST
     evidence:
       - tests/format.test.ts
+      - tests/guard.test.ts
       - tests/render.test.ts
     status: tested
-    failure: E_EXPR or E_SCOPE_INVALID
+    failure: E_EXPR, E_SCOPE_INVALID or E_GUARD
 
   - id: SURE-DOC-016
     title: No dynamic code execution
@@ -338,8 +350,9 @@ invariants:
     statement: >
       Every catalogue code is reachable by a path and covered by a test that
       raises it; catalog-only promises are not left in ERROR_CODES. Current gap:
-      eight codes (E_GUARD, E_FIXTURE, E_TOC, E_BLEED, E_IMPOSITION, E_ASYNC,
-      ECONFIRM, EINTERACTIVE) have no raise site or test.
+      seven codes (E_FIXTURE, E_TOC, E_BLEED, E_IMPOSITION, E_ASYNC, ECONFIRM,
+      EINTERACTIVE) have no raise site or test; E_GUARD is raised by layout
+      guards.
     type: compat
     enforcement:
       - code-to-test mapping
@@ -347,25 +360,27 @@ invariants:
     evidence:
       - src/errors.ts
       - tests/gates.test.ts
+      - tests/guard.test.ts
       - docs/errors.md
-    status: specified
+    status: implemented
     failure: an agent envelope promises an unreachable code
 
   - id: SURE-DOC-020
     title: Unknown features fail closed
     statement: >
       Unknown or unsupported layout features fail closed with a stable code; they
-      are never silently ignored. Current gap: unknown top-level fields are
-      ignored, mode flow is treated as fixed, and a sections array produces an
-      empty sheet instead of E_LAYOUT or E_ELEMENT.
+      are never silently ignored. Current gap: unknown top-level fields and a
+      legacy sections array are still ignored; unknown mode and fixed-mode
+      carryForward fail E_LAYOUT.
     type: safety
     enforcement:
       - strict schema validation
       - feature gates
     evidence:
       - src/layout.ts
-      - tests/invariants.test.ts
-    status: specified
+      - tests/layout.test.ts
+      - tests/flow.test.ts
+    status: implemented
     failure: silent omission or blank output
 
   - id: SURE-DOC-021
@@ -534,9 +549,9 @@ invariants:
 
 open_items:
   - id: OPEN-SURE-DOC-001
-    question: Implement flow mode (measurement, cuts, repeated furniture, keep-together, section marks) or remove mode flow from accepted input until it exists.
+    question: Flow-table pagination shipped in 0.2.0; remaining scope is full section flow (keep-together sections, section marks, blank verso) or rejecting sections with E_LAYOUT.
     owner: sure-document
-    due: 2026-12-31
+    due: 2027-01-31
   - id: OPEN-SURE-DOC-002
     question: Escape or validate figure.id, align and every CSS/attribute value; add passing negative tests and flip the it.fails pins.
     owner: sure-document
@@ -558,7 +573,7 @@ open_items:
     owner: sure-document
     due: 2026-12-15
   - id: OPEN-SURE-DOC-007
-    question: Implement table continuation (thead repetition, no row split, total-height overflow) or fail E_LAYOUT for a table taller than the body.
+    question: Flow table continuation shipped in 0.2.0; fixed-mode tables still render as one block (declared height over body fails E_LAYOUT).
     owner: sure-document
     due: 2027-01-15
   - id: OPEN-SURE-DOC-008
@@ -566,9 +581,9 @@ open_items:
     owner: sure-document
     due: 2027-01-15
   - id: OPEN-SURE-DOC-009
-    question: Resolve catalog-only codes — implement and test E_GUARD, E_TOC and the rest, or remove them until their phase lands.
+    question: E_GUARD is implemented and tested; resolve remaining catalog-only codes (E_FIXTURE, E_TOC, E_BLEED, E_IMPOSITION, E_ASYNC, ECONFIRM, EINTERACTIVE).
     owner: sure-document
-    due: 2026-12-15
+    due: 2026-12-31
   - id: OPEN-SURE-DOC-010
     question: Add CI gates for no eval/Function/import(), no Node imports in src/, and an empty runtime dependency set.
     owner: sure-document

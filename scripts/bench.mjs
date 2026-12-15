@@ -35,6 +35,14 @@ const rows = Array.from({ length: 40 }, (_, i) => ({
   description: `Test Person ${String.fromCharCode(65 + (i % 26))}`,
 }))
 
+const trialBalanceRows = Array.from({ length: 100 }, (_, i) => ({
+  account: `4${String(i % 10)}00-${String(i + 1).padStart(3, '0')}`,
+  description: `Test Account ${i + 1}`,
+  debit: i % 2 === 0 ? 1234.56 : 0,
+  credit: i % 2 === 1 ? 1234.56 : 0,
+  balance: i % 2 === 0 ? 1234.56 : -1234.56,
+}))
+
 const cases = [
   {
     name: 'fixed-form-12',
@@ -78,6 +86,39 @@ const cases = [
       data: { params: {} },
     },
   },
+  {
+    name: 'trial-balance-100',
+    describe: '100-row flow Trial Balance: accounting negatives, carry-forward, guards',
+    thresholdMs: 10,
+    input: {
+      layout: {
+        mode: 'flow',
+        sheet: {
+          size: 'letter',
+          orientation: 'portrait',
+          margins: 40,
+          header: { height: 18 },
+          footer: { height: 18 },
+        },
+        guards: ['sum(rows.debit) == sum(rows.credit)', 'sum(rows.balance) == 0'],
+        bands: [{
+          elements: [{
+            kind: 'table',
+            id: 'trial-balance',
+            columns: [
+              { label: 'Account', field: 'account' },
+              { label: 'Description', field: 'description' },
+              { label: 'Debit', field: 'debit', format: 'number', pattern: '#,##0.00', accounting: true, align: 'right' },
+              { label: 'Credit', field: 'credit', format: 'number', pattern: '#,##0.00', accounting: true, align: 'right' },
+              { label: 'Balance', field: 'balance', format: 'number', pattern: '#,##0.00', accounting: true, align: 'right' },
+            ],
+            carryForward: { field: 'balance', total: true },
+          }],
+        }],
+      },
+      data: { params: {}, rows: trialBalanceRows },
+    },
+  },
 ]
 
 function percentile(sorted, p) {
@@ -85,18 +126,34 @@ function percentile(sorted, p) {
   return sorted[index]
 }
 
-function measure(name, describe, input) {
+function fiveRunMedian(input) {
+  for (let i = 0; i < WARMUP; i += 1) renderDocument(input)
+  const runs = []
+  for (let i = 0; i < 5; i += 1) {
+    const start = performance.now()
+    renderDocument(input)
+    runs.push(performance.now() - start)
+  }
+  runs.sort((a, b) => a - b)
+  return runs[2]
+}
+
+function measure(name, describe, input, thresholdMs) {
   for (let i = 0; i < WARMUP; i++) renderDocument(input)
 
   const times = new Array(ITERATIONS)
   let bytes = 0
+  let resultSheets = 0
   for (let i = 0; i < ITERATIONS; i++) {
     const start = performance.now()
     const result = renderDocument(input)
     times[i] = performance.now() - start
     if (!result.html.includes('@page')) throw new Error(`${name}: no @page rules emitted`)
     if (result.sheets.length !== result.sheetCount) throw new Error(`${name}: sheet count disagrees`)
-    if (i === 0) bytes = Buffer.byteLength(result.html, 'utf8')
+    if (i === 0) {
+      bytes = Buffer.byteLength(result.html, 'utf8')
+      resultSheets = result.sheetCount
+    }
   }
 
   const sorted = [...times].sort((a, b) => a - b)
@@ -104,22 +161,34 @@ function measure(name, describe, input) {
   return {
     name,
     describe,
-    sheets: renderDocument(input).sheetCount,
+    sheets: resultSheets,
     htmlBytes: bytes,
     minMs: sorted[0],
     medianMs: median,
     p95Ms: percentile(sorted, 0.95),
     maxMs: sorted[sorted.length - 1],
     perSecond: 1000 / median,
+    fiveRunMedianMs: thresholdMs === undefined ? undefined : fiveRunMedian(input),
+    thresholdMs,
   }
 }
 
-const results = cases.map((c) => measure(c.name, c.describe, c.input))
+const results = cases.map((c) => measure(c.name, c.describe, c.input, c.thresholdMs))
 
 console.log(`sure-document benchmark — ${platform()} ${arch()}, ${cpus()[0]?.model ?? 'unknown CPU'}`)
 console.log(`Node ${process.version}; ${WARMUP} warmup + ${ITERATIONS} measured renders per case\n`)
+let failed = false
 for (const r of results) {
   console.log(`${r.name} — ${r.describe}`)
   console.log(`  sheets=${r.sheets}  html=${r.htmlBytes} B  median=${r.medianMs.toFixed(3)} ms  p95=${r.p95Ms.toFixed(3)} ms  min=${r.minMs.toFixed(3)} ms  ~${Math.round(r.perSecond)} renders/s`)
+  if (r.thresholdMs !== undefined) {
+    const verdict = r.fiveRunMedianMs < r.thresholdMs ? 'OK' : 'FAIL'
+    console.log(`  5-run median=${r.fiveRunMedianMs.toFixed(3)} ms  budget=<${r.thresholdMs} ms  ${verdict}`)
+    if (r.fiveRunMedianMs >= r.thresholdMs) failed = true
+  }
 }
 console.log('\nPure in-memory renders. Browser print/PDF compilation happens in the host and is not measured here.')
+if (failed) {
+  console.error('benchmark budget exceeded')
+  process.exit(1)
+}

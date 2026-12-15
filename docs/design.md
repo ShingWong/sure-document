@@ -533,3 +533,50 @@ numbered decision that names the section it supersedes and says why.
 
 The remaining §14 items (1, 3, 4, 5, 6, 6a, 7) are still leanings, not decisions.
 When one is settled, append a new numbered section; never rewrite §14.
+
+---
+
+## 16. Addendum — 2026-12-15: flowing tables, accounting negatives, guards
+
+**Supersedes/extends §4, §6, §8 and §9.3 without changing accepted fixed-mode
+output.** Version 0.2.0 adds the upstream capabilities required by financial
+statements; the fixed renderer and default formatter bytes are unchanged.
+
+- **Flowing `table` pagination (`§9.3`).** In `mode: "flow"`, a `table` element
+  may omit geometry; its width defaults to the printable body width and its
+  horizontal/vertical placement is validated against the physical body box
+  (`bodyBox`: sheet minus margins, gutter and running header/footer). Rows are
+  measured (injected `MeasurementOracle`, explicit `rowHeight`, or the
+  deterministic body line metric when no oracle is supplied) and cut into
+  per-sheet slices. Every slice is a flat sibling sheet; a continued sheet
+  repeats the table's `<thead>` (`repeatHeader`, default true). No row is split,
+  and a row or band taller than the printable body fails `E_LAYOUT` (A33).
+- **Carried/brought-forward bands.** A flowing table may declare
+  `carryForward: {field, opening?, broughtForward?, carriedForward?, total?,
+  broughtForwardLabel?, carriedForwardLabel?, totalLabel?}`. The named numeric
+  field is accumulated across rows; band rows print the running subtotal at the
+  top of continued sheets (`brought-forward`) and bottom of continuing sheets
+  (`carried-forward`), with an optional final `total`. Band rows occupy measured
+  height so pagination reserves space for them and they never cross the bottom
+  margin. `carryForward` in fixed mode fails `E_LAYOUT`: a single fixed panel
+  does not paginate.
+- **Accounting negatives (`§6`).** `formatCurrency` and `formatNumber` accept an
+  optional `{accounting: true}` option: negative values print in parentheses
+  (`(1,234.56)` for numbers, `($1,234.56)` for currency). Text elements and
+  table columns may declare `accounting: true`; table columns also accept
+  `format`, `pattern` and `align` (`left`, `center`, `right`), with formatting
+  applied per cell and `null`/`undefined` cells left blank.
+- **Closed-grammar guards (`§8`, A5).** `layout.guards` is an array of guard
+  strings evaluated before rendering. The closed guard grammar adds arithmetic
+  (`+ - * / %`), comparisons (`== != < <= > >=`), logical `and/or/not`, `in`,
+  the aggregates in function or colon form (`sum(rows.amount)`,
+  `sum: rows.amount`), `count`, and `ifpresent` in function or arrow form.
+  References are explicit (`@`/`root.`, `.`/`row.`, `totals.`, `record.`,
+  `rows.` for ranges); removed `P:`/`F:` forms and bare names fail
+  `E_SCOPE_INVALID`. Malformed forms fail `E_EXPR`. A guard that evaluates false
+  (or does not evaluate to boolean `true`) throws `E_GUARD` before any sheet is
+  emitted, so an unbalanced statement produces no output. `evaluateGuard` is
+  exported for hosts that verify totals separately.
+- **Exports.** Additive types `LayoutMode`, `TableColumn`, `TableCarryForward`,
+  `FormatOptions`, `GuardContext` and function `evaluateGuard`; no runtime
+  dependency is added.

@@ -106,6 +106,9 @@ export interface TextElement extends ElementGeometry {
   text?: string
   expr?: string
   format?: 'currency' | 'number' | 'date'
+  pattern?: string
+  /** Print negative currency/number values in accounting parentheses. */
+  accounting?: boolean
   align?: 'left' | 'center' | 'right' | 'justify'
   size?: number
   bold?: boolean
@@ -133,6 +136,31 @@ export interface ImageElement extends ElementGeometry {
   monochrome?: boolean
 }
 
+export interface TableColumn {
+  label?: string
+  name?: string
+  field?: string
+  format?: 'currency' | 'number' | 'date'
+  pattern?: string
+  /** Print negative currency/number cells in accounting parentheses. */
+  accounting?: boolean
+  align?: 'left' | 'center' | 'right'
+}
+
+/** Optional running subtotal bands for a flowing, multi-sheet table. */
+export interface TableCarryForward {
+  /** Numeric row field accumulated for the brought/carried-forward bands. */
+  field: string
+  /** Opening amount included in the running total (default 0). */
+  opening?: number
+  broughtForward?: boolean
+  carriedForward?: boolean
+  total?: boolean
+  broughtForwardLabel?: string
+  carriedForwardLabel?: string
+  totalLabel?: string
+}
+
 export interface TableElement extends ElementGeometry {
   kind: 'table'
   id?: string
@@ -140,6 +168,10 @@ export interface TableElement extends ElementGeometry {
   rows?: unknown[]
   repeatHeader?: boolean
   keepTogether?: boolean
+  /** Deterministic row height in points when no measurement oracle is supplied. */
+  rowHeight?: number
+  /** Flow-mode running subtotal bands; ignored/refused in fixed mode. */
+  carryForward?: TableCarryForward
 }
 
 export interface FigureElement extends ElementGeometry {
@@ -193,10 +225,15 @@ export interface Band {
   repeat?: boolean
 }
 
+export type LayoutMode = 'fixed' | 'flow'
+
 export interface Layout {
+  mode: LayoutMode
   sheet: Sheet
   bands: Band[]
   panels?: unknown[]
+  /** Closed-grammar reconciliation rules evaluated before rendering (E_GUARD). */
+  guards?: string[]
 }
 
 const ELEMENT_KINDS: readonly ElementKind[] = [
@@ -403,7 +440,7 @@ function validateSheetExtras(raw: Record<string, unknown>): void {
   }
 }
 
-function normalizeElement(raw: unknown, path: string): Element {
+function normalizeElement(raw: unknown, path: string, mode: LayoutMode): Element {
   if (!isRecord(raw)) {
     fail('E_LAYOUT', `${path}: element must be an object`, 'every element needs at least a kind.', { path, value: raw })
   }
@@ -432,7 +469,8 @@ function normalizeElement(raw: unknown, path: string): Element {
     }
     geometry[field] = value
   }
-  if (FULL_GEOMETRY_KINDS.includes(kind as ElementKind)) {
+  const flowTable = mode === 'flow' && kind === 'table'
+  if (FULL_GEOMETRY_KINDS.includes(kind as ElementKind) && !flowTable) {
     for (const field of ['x', 'y', 'w', 'h'] as const) {
       if (!(field in geometry)) {
         fail('E_LAYOUT', `${path}: a ${kind} element needs ${field}`, 'fixed geometry is four numbers: x, y, w, h.', { path, kind, field })
@@ -443,7 +481,7 @@ function normalizeElement(raw: unknown, path: string): Element {
   return { ...raw, ...geometry } as unknown as Element
 }
 
-function normalizeBands(raw: unknown): Band[] {
+function normalizeBands(raw: unknown, mode: LayoutMode): Band[] {
   if (raw === undefined || raw === null) return []
   if (!Array.isArray(raw)) {
     fail('E_LAYOUT', 'layout.bands must be an array', 'a layout is {sheet, bands: []}.', { bands: raw })
@@ -457,7 +495,7 @@ function normalizeBands(raw: unknown): Band[] {
       fail('E_LAYOUT', `${path}.elements must be an array`, 'provide elements: [] (an array of element objects).', { path, elements: band.elements })
     }
     const result: Band = {
-      elements: band.elements.map((element, i) => normalizeElement(element, `${path}.elements[${i}]`)),
+      elements: band.elements.map((element, i) => normalizeElement(element, `${path}.elements[${i}]`, mode)),
     }
     if (typeof band.id === 'string') result.id = band.id
     if (band.height !== undefined) {
@@ -530,8 +568,11 @@ export function parseLayout(input: unknown): Layout {
   }
 
   // Fixed is the default: a form's boxes must print at 1:1 unless the caller
-  // explicitly declares a flow layout, which may scale after pagination.
-  const mode = input.mode === 'flow' ? 'flow' : 'fixed'
+  // explicitly declares a flow layout, which may paginate and scale after.
+  if (input.mode !== undefined && input.mode !== 'fixed' && input.mode !== 'flow') {
+    fail('E_LAYOUT', `unknown layout mode "${String(input.mode)}"`, 'use mode: "fixed" or mode: "flow".', { mode: input.mode })
+  }
+  const mode: LayoutMode = input.mode === 'flow' ? 'flow' : 'fixed'
 
   const dims = resolvePaperSize(rawSheet.size === undefined ? 'letter' : rawSheet.size)
   const orientation = rawSheet.orientation === 'landscape' ? 'landscape' : 'portrait'
@@ -559,9 +600,15 @@ export function parseLayout(input: unknown): Layout {
   if (footer) sheet.footer = footer
   validateSheetExtras(rawSheet)
 
-  const bands = normalizeBands(input.bands)
-  const layout: Layout = { sheet, bands }
+  const bands = normalizeBands(input.bands, mode)
+  const layout: Layout = { mode, sheet, bands }
   if (Array.isArray(input.panels)) layout.panels = input.panels
+  if (input.guards !== undefined) {
+    if (!Array.isArray(input.guards) || input.guards.some((guard) => typeof guard !== 'string')) {
+      fail('E_LAYOUT', 'layout.guards must be an array of guard strings', 'supply guards: ["totals.total == sum(rows.amount)"].', { guards: input.guards })
+    }
+    layout.guards = [...input.guards]
+  }
 
   const body = bodyBox(sheet)
   if (body.width < MIN_BODY_PT || body.height < MIN_BODY_PT) {

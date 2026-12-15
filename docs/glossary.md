@@ -17,7 +17,11 @@ same thing will guess wrong.
 | **panel** | a complete fixed layout, e.g. the ported agreement — a renderer's **input**; one panel can become several sheets | a page, a sheet |
 | **projection** | the columns a document prints, taken from a store's row | a query, a select |
 | **row** | one entity from a store, as the renderer receives it | a database row |
-| **guard** | a machine-checkable rule over the data a document printed | a warning |
+| **guard** | a closed-grammar machine-checkable rule over the data a document printed (`layout.guards`; failure is `E_GUARD` and emits no sheet) | a warning, `ifpresent`, a watermark |
+| **flow table** | a `table` element in `mode: "flow"` whose rows are measured and cut into sheet slices inside the printable body | a single fixed-position table, a CSS page break |
+| **brought forward** | the opening running subtotal printed at the top of a continued table sheet (`data-band="brought-forward"`) | a data row, a total |
+| **carried forward** | the closing running subtotal printed at the bottom of a table sheet that continues (`data-band="carried-forward"`) | a final total |
+| **accounting negative** | a negative currency/number printed in parentheses, `(1,234.56)` or `($1,234.56)`, when `accounting: true` is declared | the default minus form `-1,234.56` |
 | **fixture** | an input plus the output facts a document must produce | a screenshot |
 | **synthetic fixture** | test data generated from a recorded seed, carrying `"synthetic": true` and that seed | scrubbed production data, copied JSON, unseeded random rows (`acceptance.md §1`) |
 | **fixed** | absolute geometry in points, from a design | legacy (it is a supported mode) |

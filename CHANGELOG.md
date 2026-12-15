@@ -1,5 +1,39 @@
 # Changelog
 
+## [0.2.0] - 2026-12-15
+
+### Flow-mode financial tables
+
+- Multi-page flowing `table` pagination in `mode: "flow"`: tables measure row
+  heights (injected oracle, explicit `rowHeight`, or deterministic `body` line
+  metrics), cut inside the physical body box after margins, gutter and
+  furniture, and emit flat sheet siblings with a repeated `<thead>` on every
+  continued sheet. A row is never split; a row taller than the printable body
+  still fails `E_LAYOUT` (A33).
+- Optional `carryForward` bands: `brought-forward` on continued sheets,
+  `carried-forward` on sheets that continue, and optional final `total`, with
+  configurable labels and opening balance. Band rows consume measured height so
+  they cannot spill past the bottom margin.
+- Table columns accept `format`, `pattern`, `accounting`, and `align`;
+  `formatCurrency` and `formatNumber` accept `{ accounting: true }` to print
+  negatives as `(1,234.56)` (or `($1,234.56)`) while preserving the existing
+  minus default. Text elements accept `accounting: true` and `pattern`.
+- Flow table geometry is optional (defaults to the body box) and validated
+  against the printable body (`E_PAGE`), keeping physical margins authoritative.
+- Closed-grammar guards in `layout.guards` (and exported `evaluateGuard`):
+  scoped references, arithmetic, comparisons, logical operators, aggregates,
+  `count`, and `ifpresent`, parsed by a hand-written micro-parser with no
+  `eval`/`new Function`. A failing guard throws `E_GUARD` before any sheet is
+  emitted; malformed guards fail with `E_EXPR`/`E_SCOPE_INVALID`.
+- Added `trial-balance-100` to `npm run bench`: 5-run median `< 10 ms` gate
+  (measured ~0.78 ms on the recorded Linux x64 host) and a 100-row timing test.
+
+### Compatibility
+
+- Additive release; zero runtime dependencies. Existing fixed-mode output and
+  default formatter output are unchanged. `Layout.mode` is now always present
+  after `parseLayout` and an unknown mode fails `E_LAYOUT`.
+
 ## [0.1.0] - 2026-11-19
 
 First stable release. Fixed-mode renderer, closed expression grammar,

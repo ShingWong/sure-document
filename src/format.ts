@@ -413,8 +413,20 @@ function renderMagnitude(value: number, decimals: number, grouping: boolean): st
   return decimals > 0 ? `${wholeText}.${String(fraction).padStart(decimals, '0')}` : wholeText
 }
 
-function signOf(value: number): string {
-  return value < 0 || Object.is(value, -0) ? '-' : ''
+/** Formatter options shared by currency and number output. */
+export interface FormatOptions {
+  /** Print negative values in accounting parentheses: 1,234.56 -> (1,234.56). */
+  accounting?: boolean
+}
+
+function isNegative(value: number): boolean {
+  return value < 0 || Object.is(value, -0)
+}
+
+function signAffixes(value: number, options: FormatOptions | undefined): { prefix: string; suffix: string } {
+  if (!isNegative(value)) return { prefix: '', suffix: '' }
+  if (options?.accounting === true) return { prefix: '(', suffix: ')' }
+  return { prefix: '-', suffix: '' }
 }
 
 function checkNumeric(value: number, pattern: string): void {
@@ -429,25 +441,29 @@ function checkNumeric(value: number, pattern: string): void {
 /**
  * Format money from a declared pattern (`design §6`). `¤` is the currency
  * placeholder and prints as `$`; grouping and decimals come from the pattern,
- * never from the host locale. Negative values put the sign before the symbol.
+ * never from the host locale. Negative values put the sign before the symbol,
+ * or use accounting parentheses `($1,234.56)` when `options.accounting` is true.
  */
-export function formatCurrency(value: number, pattern: string): string {
+export function formatCurrency(value: number, pattern: string, options?: FormatOptions): string {
   checkNumeric(value, pattern)
   const compact = pattern.replace(/\s+/g, '')
   const decimals = decimalCount(compact)
   const symbol = compact.includes('¤') ? '$' : ''
-  return `${signOf(value)}${symbol}${renderMagnitude(value, decimals, compact.includes(','))}`
+  const { prefix, suffix } = signAffixes(value, options)
+  return `${prefix}${symbol}${renderMagnitude(value, decimals, compact.includes(','))}${suffix}`
 }
 
 /**
  * Format a plain number from a declared pattern (`design §6`), e.g. `###0.00`
  * → `1234.56`. `#` is an optional and `0` a mandatory digit; both count as a
- * decimal place after `.`, and a `,` in the pattern enables grouping.
+ * decimal place after `.`, and a `,` in the pattern enables grouping. With
+ * `options.accounting`, negative values print as `(1,234.56)`.
  */
-export function formatNumber(value: number, pattern: string): string {
+export function formatNumber(value: number, pattern: string, options?: FormatOptions): string {
   checkNumeric(value, pattern)
   const compact = pattern.replace(/\s+/g, '')
-  return `${signOf(value)}${renderMagnitude(value, decimalCount(compact), compact.includes(','))}`
+  const { prefix, suffix } = signAffixes(value, options)
+  return `${prefix}${renderMagnitude(value, decimalCount(compact), compact.includes(','))}${suffix}`
 }
 
 // ---------------------------------------------------------------------------

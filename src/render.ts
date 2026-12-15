@@ -23,6 +23,8 @@ import {
   type Band,
   type PaperSize,
   type TextElement,
+  type TableElement,
+  type TableCarryForward,
 } from './layout.js'
 import {
   evaluate,
@@ -34,6 +36,8 @@ import {
   type MeasurementOracle,
 } from './format.js'
 import { fail, DocumentError, type ErrorCode } from './errors.js'
+import { evaluateGuard } from './guard.js'
+import { planFlowTable, type FlowTableSlice } from './flow.js'
 
 // ---------------------------------------------------------------------------
 // Public input/output shapes
@@ -82,6 +86,9 @@ const DEFAULT_PATTERNS = {
 /** sure-ui's screen-only gap between sheets. */
 const SHEET_GAP = '2rem'
 const WATERMARK_MAX_OPACITY = 0.15
+/** Deterministic fallback row height when no oracle or explicit rowHeight is supplied (body linePt). */
+const DEFAULT_FLOW_ROW_HEIGHT = SURE_DOCUMENT_TYPOGRAPHY.body.linePt
+const GEOMETRY_EPS = 1e-6
 
 /** Sheet furniture is hoisted out of bands and repeated per sheet (§4). */
 const FURNITURE_KINDS = ['header', 'footer', 'pageNumber', 'date', 'watermark'] as const
@@ -220,9 +227,10 @@ function elementText(element: Element, ctx: RenderCtx): string {
         kind: element.kind,
       })
     }
+    const accounting = 'accounting' in element && element.accounting === true
     return format === 'currency'
-      ? formatCurrency(value, pattern ?? DEFAULT_PATTERNS.currency)
-      : formatNumber(value, pattern ?? DEFAULT_PATTERNS.number)
+      ? formatCurrency(value, pattern ?? DEFAULT_PATTERNS.currency, { accounting })
+      : formatNumber(value, pattern ?? DEFAULT_PATTERNS.number, { accounting })
   }
   if (format === 'date') {
     if (typeof value !== 'string' && !(value instanceof Date)) {
@@ -390,7 +398,14 @@ function cellText(value: unknown): string {
 interface Column {
   label: string
   field: string
+  format?: 'currency' | 'number' | 'date'
+  pattern?: string
+  accounting?: boolean
+  align?: 'left' | 'center' | 'right'
 }
+
+const COLUMN_FORMATS: readonly Column['format'][] = ['currency', 'number', 'date']
+const COLUMN_ALIGNS: readonly Column['align'][] = ['left', 'center', 'right']
 
 function columnsOf(raw: unknown[], rows: unknown[]): Column[] {
   const columns = raw.map((entry): Column => {
@@ -398,13 +413,80 @@ function columnsOf(raw: unknown[], rows: unknown[]): Column[] {
     if (isRecord(entry)) {
       const label = typeof entry.label === 'string' ? entry.label : typeof entry.name === 'string' ? entry.name : ''
       const field = typeof entry.field === 'string' ? entry.field : typeof entry.name === 'string' ? entry.name : label
-      return { label, field }
+      const column: Column = { label, field }
+      if (entry.format !== undefined) {
+        if (typeof entry.format !== 'string' || !COLUMN_FORMATS.includes(entry.format as Column['format'])) {
+          fail('E_FORMAT', `column "${label || field}" has an unsupported format`, 'use currency, number or date.', {
+            column: label || field,
+            format: entry.format,
+          })
+        }
+        column.format = entry.format as Column['format']
+      }
+      if (entry.pattern !== undefined) {
+        if (typeof entry.pattern !== 'string') {
+          fail('E_LAYOUT', `column "${label || field}" pattern must be a string`, 'supply a declared pattern such as #,##0.00.', {
+            column: label || field,
+            pattern: entry.pattern,
+          })
+        }
+        column.pattern = entry.pattern
+      }
+      if (entry.accounting !== undefined) {
+        if (typeof entry.accounting !== 'boolean') {
+          fail('E_LAYOUT', `column "${label || field}" accounting must be a boolean`, 'set accounting: true for (1,234.56).', {
+            column: label || field,
+            accounting: entry.accounting,
+          })
+        }
+        column.accounting = entry.accounting
+      }
+      if (entry.align !== undefined) {
+        if (typeof entry.align !== 'string' || !COLUMN_ALIGNS.includes(entry.align as Column['align'])) {
+          fail('E_LAYOUT', `column "${label || field}" align is not supported`, 'use left, center or right.', {
+            column: label || field,
+            align: entry.align,
+          })
+        }
+        column.align = entry.align as Column['align']
+      }
+      return column
     }
     return { label: '', field: '' }
   })
   if (columns.length > 0) return columns
   const first = rows.find(isRecord)
   return first ? Object.keys(first).map((key) => ({ label: key, field: key })) : []
+}
+
+/** Format one table cell according to its declared column contract. */
+function formattedCell(value: unknown, column: Column): string {
+  if (value === null || value === undefined) return ''
+  if (column.format === undefined) return cellText(value)
+  if (column.format === 'currency' || column.format === 'number') {
+    if (typeof value !== 'number' || !Number.isFinite(value)) {
+      return fail('E_FORMAT', `${column.format} column "${column.label || column.field}" needs a numeric value`, 'supply a finite number or null for a formatted cell.', {
+        column: column.field,
+        type: typeof value,
+      })
+    }
+    const accounting = column.accounting === true
+    return column.format === 'currency'
+      ? formatCurrency(value, column.pattern ?? DEFAULT_PATTERNS.currency, { accounting })
+      : formatNumber(value, column.pattern ?? DEFAULT_PATTERNS.number, { accounting })
+  }
+  if (typeof value !== 'string' && !(value instanceof Date)) {
+    return fail('E_FORMAT', `date column "${column.label || column.field}" needs an ISO string or a Date`, 'supply YYYY-MM-DD or a Date.', {
+      column: column.field,
+      type: typeof value,
+    })
+  }
+  return formatDate(value, column.pattern ?? DEFAULT_PATTERNS.date)
+}
+
+function cellStyle(column: Column, extra = ''): string {
+  const style = `${column.align ? `text-align:${column.align};` : ''}${extra}`
+  return style.length > 0 ? ` style="${style}"` : ''
 }
 
 /** A row taller than the printable body fails E_LAYOUT — it is never split (A33, §9.3). */
@@ -447,6 +529,11 @@ function assertRowsFit(
   }
 }
 
+function tableHeaderHtml(columns: Column[], rowHeight?: number): string {
+  const style = rowHeight !== undefined ? ` style="height:${pt(rowHeight)};"` : ''
+  return `<thead><tr${style}>${columns.map((column) => `<th class="sure-table__header"${cellStyle(column)}>${escapeHtml(column.label)}</th>`).join('')}</tr></thead>`
+}
+
 function renderTable(
   element: Element,
   ctx: RenderCtx,
@@ -455,19 +542,235 @@ function renderTable(
   oracle: MeasurementOracle | undefined,
 ): string {
   const raw = element as unknown as Record<string, unknown>
+  if (raw.carryForward !== undefined) {
+    fail('E_LAYOUT', 'carryForward bands require a flowing layout', 'set layout mode: "flow" to paginate carried/brought-forward bands.', {
+      kind: element.kind,
+      id: raw.id,
+    })
+  }
   const declaredRows = Array.isArray(raw.rows) ? raw.rows : []
   const rows: unknown[] = ctx.dataRows.length > 0 ? ctx.dataRows : declaredRows
   const columns = columnsOf(Array.isArray(raw.columns) ? raw.columns : [], rows)
   assertRowsFit(element, rows, columns, sheet, body, oracle)
 
-  const thead = `<thead><tr>${columns.map((column) => `<th class="sure-table__header">${escapeHtml(column.label)}</th>`).join('')}</tr></thead>`
+  const thead = tableHeaderHtml(columns)
   const tbody = `<tbody>${rows.map((row) => {
     const record = isRecord(row) ? row : {}
-    const cells = columns.map((column) => `<td class="sure-table__cell">${escapeHtml(cellText(record[column.field]))}</td>`)
+    const cells = columns.map((column) => `<td class="sure-table__cell"${cellStyle(column)}>${escapeHtml(formattedCell(record[column.field], column))}</td>`)
     return `<tr>${cells.join('')}</tr>`
   }).join('')}</tbody>`
   const keep = raw.keepTogether === true ? 'break-inside:avoid;page-break-inside:avoid;' : ''
   return `<table class="sure-table sure-table--print" style="${keep}">${thead}${tbody}</table>`
+}
+
+// ---------------------------------------------------------------------------
+// Flowing tables — measured pagination, repeated heads, carried subtotals
+// ---------------------------------------------------------------------------
+
+interface FlowTableGeometry {
+  x: number
+  w: number
+  explicitY?: number
+}
+
+interface ParsedCarry {
+  field: string
+  columnIndex: number
+  opening: number
+  broughtForward: boolean
+  carriedForward: boolean
+  total: boolean
+  broughtForwardLabel: string
+  carriedForwardLabel: string
+  totalLabel: string
+  values: number[]
+}
+
+function flowTableGeometry(element: Element, body: { x: number; y: number; width: number; height: number }): FlowTableGeometry {
+  const g = geometry(element)
+  const x = g?.x ?? body.x
+  const w = g?.w ?? body.width
+  if (w <= 0) {
+    fail('E_LAYOUT', 'flow table width must be positive', 'omit geometry to fill the body box, or declare a positive width.', {
+      id: (element as unknown as Record<string, unknown>).id,
+      width: w,
+    })
+  }
+  if (x < body.x - GEOMETRY_EPS || x + w > body.x + body.width + GEOMETRY_EPS) {
+    fail('E_PAGE', 'flow table falls outside the printable body width', 'keep the table inside the sheet margins, gutter and body box.', {
+      x,
+      width: w,
+      body,
+    })
+  }
+  if (g?.y !== undefined && (g.y < body.y - GEOMETRY_EPS || g.y > body.y + body.height + GEOMETRY_EPS)) {
+    fail('E_PAGE', 'flow table starts outside the printable body', 'keep the table inside the sheet margins and running furniture.', {
+      y: g.y,
+      body,
+    })
+  }
+  return { x, w, ...(g?.y !== undefined ? { explicitY: g.y } : {}) }
+}
+
+function measureFlowRow(
+  text: string,
+  element: Element,
+  sheet: Sheet,
+  width: number,
+  oracle: MeasurementOracle | undefined,
+  fallback: number,
+  label: string,
+): number {
+  if (!oracle) return fallback
+  const measured = propagate('E_LAYOUT', `${label} measurement failed`, () => oracle({
+    text,
+    fontFamily: sheet.typography?.fontFamily ?? 'body',
+    fontSize: sheet.typography?.fontSize ?? 12,
+    lineHeight: sheet.typography?.lineHeight ?? 1.6,
+    maxWidth: width,
+  }))
+  const height = measured.height
+  if (!Number.isFinite(height) || height < 0) {
+    fail('E_LAYOUT', `${label} measurement returned an invalid height`, 'the measurement oracle must return a finite non-negative height.', {
+      height,
+      id: (element as unknown as Record<string, unknown>).id,
+    })
+  }
+  return height
+}
+
+function explicitRowHeight(raw: Record<string, unknown>): number | undefined {
+  if (raw.rowHeight === undefined) return undefined
+  if (!isFiniteNumber(raw.rowHeight) || raw.rowHeight <= 0) {
+    fail('E_LAYOUT', 'table rowHeight must be a finite number > 0', 'rowHeight is measured in points.', {
+      id: raw.id,
+      rowHeight: raw.rowHeight,
+    })
+  }
+  return raw.rowHeight
+}
+
+function parseCarryForward(raw: unknown, rows: unknown[], columns: Column[]): ParsedCarry | undefined {
+  if (raw === undefined) return undefined
+  if (!isRecord(raw)) {
+    fail('E_LAYOUT', 'table carryForward must be an object', 'use {field: "amount", opening?: 0, total?: false}.', { carryForward: raw })
+  }
+  const field = raw.field
+  if (typeof field !== 'string' || field.length === 0) {
+    fail('E_LAYOUT', 'table carryForward needs a field', 'name the numeric row field to accumulate.', { carryForward: raw })
+  }
+  const columnIndex = columns.findIndex((column) => column.field === field)
+  if (columnIndex === -1) {
+    fail('E_LAYOUT', `table carryForward field "${field}" has no column`, 'declare a column with that field so the subtotal can be printed.', {
+      field,
+      columns: columns.map((column) => column.field),
+    })
+  }
+  const opening = raw.opening === undefined ? 0 : raw.opening
+  if (!isFiniteNumber(opening)) {
+    fail('E_LAYOUT', 'table carryForward.opening must be a finite number', 'opening is measured in the same units as the field.', { opening })
+  }
+  const booleanField = (name: 'broughtForward' | 'carriedForward' | 'total', fallback: boolean): boolean => {
+    const value = raw[name]
+    if (value === undefined) return fallback
+    if (typeof value !== 'boolean') {
+      fail('E_LAYOUT', `table carryForward.${name} must be a boolean`, 'set true or false.', { [name]: value })
+    }
+    return value
+  }
+  const labelField = (name: 'broughtForwardLabel' | 'carriedForwardLabel' | 'totalLabel', fallback: string): string => {
+    const value = raw[name]
+    if (value === undefined) return fallback
+    if (typeof value !== 'string') {
+      fail('E_LAYOUT', `table carryForward.${name} must be a string`, 'supply the printed band label.', { [name]: value })
+    }
+    return value
+  }
+  const totalDefault = typeof raw.totalLabel === 'string'
+  const total = booleanField('total', totalDefault)
+  const values = rows.map((row, index) => {
+    const record = isRecord(row) ? row : {}
+    const value = record[field]
+    if (value === undefined || value === null) return 0
+    if (typeof value !== 'number' || !Number.isFinite(value)) {
+      fail('E_FORMAT', `row ${index + 1} field "${field}" is not numeric`, 'supply finite numbers for a carried-forward column.', {
+        row: index,
+        field,
+      })
+    }
+    return value
+  })
+  return {
+    field,
+    columnIndex,
+    opening,
+    broughtForward: booleanField('broughtForward', true),
+    carriedForward: booleanField('carriedForward', true),
+    total,
+    broughtForwardLabel: labelField('broughtForwardLabel', 'Brought forward'),
+    carriedForwardLabel: labelField('carriedForwardLabel', 'Carried forward'),
+    totalLabel: labelField('totalLabel', 'Total'),
+    values,
+  }
+}
+
+function flowBandRow(
+  label: string,
+  value: number,
+  kind: 'brought-forward' | 'carried-forward' | 'total',
+  carry: ParsedCarry,
+  columns: Column[],
+  height: number,
+): string {
+  const cells = columns.map((column, index) => {
+    let text = ''
+    if (index === carry.columnIndex) {
+      const formatted = formattedCell(value, column)
+      text = index === 0 ? `${label} ${formatted}` : formatted
+    } else if (index === 0) {
+      text = label
+    }
+    const style = cellStyle(column, 'font-weight:bold;')
+    return `<td class="sure-table__cell"${style}>${escapeHtml(text)}</td>`
+  }).join('')
+  return `<tr data-band="${kind}" style="height:${pt(height)};">${cells}</tr>`
+}
+
+function renderFlowTableSlice(
+  element: TableElement,
+  columns: Column[],
+  rows: unknown[],
+  rowHeights: number[],
+  slice: FlowTableSlice,
+  geometryInfo: FlowTableGeometry,
+  carry: ParsedCarry | undefined,
+  headerHeight: number,
+  bandHeight: number,
+): string {
+  const raw = element as unknown as Record<string, unknown>
+  const thead = slice.showHeader ? tableHeaderHtml(columns, headerHeight) : ''
+  const parts: string[] = []
+  if (slice.broughtForward !== undefined && carry) {
+    parts.push(flowBandRow(carry.broughtForwardLabel, slice.broughtForward, 'brought-forward', carry, columns, bandHeight))
+  }
+  for (let i = slice.rowStart; i < slice.rowEnd; i += 1) {
+    const record = isRecord(rows[i]) ? rows[i] as Record<string, unknown> : {}
+    const cells = columns.map((column) => (
+      `<td class="sure-table__cell"${cellStyle(column)}>${escapeHtml(formattedCell(record[column.field], column))}</td>`
+    )).join('')
+    parts.push(`<tr style="height:${pt(rowHeights[i] ?? DEFAULT_FLOW_ROW_HEIGHT)};">${cells}</tr>`)
+  }
+  if (slice.carriedForward !== undefined && carry) {
+    parts.push(flowBandRow(carry.carriedForwardLabel, slice.carriedForward, 'carried-forward', carry, columns, bandHeight))
+  }
+  if (slice.total !== undefined && carry) {
+    parts.push(flowBandRow(carry.totalLabel, slice.total, 'total', carry, columns, bandHeight))
+  }
+  const keep = raw.keepTogether === true ? 'break-inside:avoid;page-break-inside:avoid;' : ''
+  const table = `<table class="sure-table sure-table--print" style="${keep}">${thead}<tbody>${parts.join('')}</tbody></table>`
+  const divStyle = `position:absolute;left:${pt(geometryInfo.x)};top:${pt(slice.startY)};` +
+    `width:${pt(geometryInfo.w)};height:${pt(slice.height)};z-index:1;`
+  return `<div style="${divStyle}">${table}</div>`
 }
 
 function renderFigure(element: Element, index: number, style: string): string {
@@ -592,14 +895,13 @@ function panelsOf(layout: Layout): Band[][] {
   })
 }
 
-function renderSheet(
+function renderSheetFrame(
   sheet: Sheet,
-  bands: Band[],
   furniture: Partial<Record<FurnitureKind, Element>>,
   ctx: RenderCtx,
   sheetIndex: number,
   sheetCount: number,
-  oracle: MeasurementOracle | undefined,
+  bodyHtml: string,
 ): string {
   const dims = sheetDimensions(sheet)
   const mark = furniture.watermark && repeats(furniture.watermark, sheetIndex)
@@ -635,19 +937,142 @@ function renderSheet(
   if (pageHtml) overrides.right = pageHtml
   const footer = furnitureGrid('footer', furniture.footer, sheetIndex, overrides, Boolean(dateHtml || pageHtml))
 
+  return `<section class="sure-document__sheet" style="${vars.join(';')}">${mark.html}${header}${bodyHtml}${footer}</section>`
+}
+
+function renderSheet(
+  sheet: Sheet,
+  bands: Band[],
+  furniture: Partial<Record<FurnitureKind, Element>>,
+  ctx: RenderCtx,
+  sheetIndex: number,
+  sheetCount: number,
+  oracle: MeasurementOracle | undefined,
+): string {
   const body = bodyBox(sheet)
   const elements = bands.flatMap((band) => band.elements)
   const bodyHtml = elements.map((element, index) => {
     if ((FURNITURE_KINDS as readonly string[]).includes(element.kind)) return ''
     return renderBodyElement(element, ctx, sheet, body, index, oracle)
   }).join('')
-
-  return `<section class="sure-document__sheet" style="${vars.join(';')}">${mark.html}${header}${bodyHtml}${footer}</section>`
+  return renderSheetFrame(sheet, furniture, ctx, sheetIndex, sheetCount, bodyHtml)
 }
 
 /**
- * Render a fixed layout to flat sheet siblings. The renderer owns `@page`
- * geometry (`design §11`); the sure-ui block owns everything on screen.
+ * Render a flow layout containing tables. Each sheet is still a flat sibling;
+ * tables cut on measured row heights inside the physical body box, repeat
+ * their `<thead>` on continued sheets, and optionally carry subtotals.
+ */
+function renderFlowSheets(
+  layout: Layout,
+  furniture: Partial<Record<FurnitureKind, Element>>,
+  ctx: RenderCtx,
+  oracle: MeasurementOracle | undefined,
+): string[] | undefined {
+  const tables: TableElement[] = []
+  const staticElements: Array<{ element: Element; index: number; repeat: boolean }> = []
+  let elementIndex = 0
+  for (const band of layout.bands) {
+    for (const element of band.elements) {
+      const current = elementIndex
+      elementIndex += 1
+      if ((FURNITURE_KINDS as readonly string[]).includes(element.kind)) continue
+      if (element.kind === 'table') tables.push(element)
+      else staticElements.push({ element, index: current, repeat: band.repeat === true })
+    }
+  }
+  if (tables.length === 0) return undefined
+
+  const sheet = layout.sheet
+  const body = bodyBox(sheet)
+  const bodyBottom = body.y + body.height
+  const chunksBySheet: string[][] = [[]]
+  let cursorSheet = 0
+  let cursorY = body.y
+
+  for (const table of tables) {
+    const raw = table as unknown as Record<string, unknown>
+    const geom = flowTableGeometry(table, body)
+    const declaredRows = Array.isArray(raw.rows) ? raw.rows : []
+    const rows: unknown[] = ctx.dataRows.length > 0 ? ctx.dataRows : declaredRows
+    const columns = columnsOf(Array.isArray(raw.columns) ? raw.columns : [], rows)
+    const carry = parseCarryForward(raw.carryForward, rows, columns)
+    const rowHeightOverride = explicitRowHeight(raw)
+    const fallbackRowHeight = rowHeightOverride ?? DEFAULT_FLOW_ROW_HEIGHT
+    const rowHeights = rowHeightOverride !== undefined
+      ? rows.map(() => rowHeightOverride)
+      : rows.map((row) => {
+        const record = isRecord(row) ? row : {}
+        const text = columns.map((column) => cellText(record[column.field])).join(' ')
+        return measureFlowRow(text, table, sheet, geom.w, oracle, fallbackRowHeight, 'table row')
+      })
+    const headerText = columns.map((column) => column.label).join(' ')
+    const headerHeight = measureFlowRow(headerText, table, sheet, geom.w, oracle, fallbackRowHeight, 'table header')
+    const bandHeight = carry
+      ? measureFlowRow(
+        [carry.broughtForwardLabel, carry.carriedForwardLabel, carry.totalLabel].join(' '),
+        table, sheet, geom.w, oracle, fallbackRowHeight, 'subtotal band',
+      )
+      : 0
+    const startY = geom.explicitY ?? cursorY
+    const plan = planFlowTable({
+      startSheet: cursorSheet,
+      startY,
+      body,
+      headerHeight,
+      rowHeights,
+      bandHeight,
+      repeatHeader: raw.repeatHeader !== false,
+      ...(carry ? {
+        carry: {
+          values: carry.values,
+          opening: carry.opening,
+          broughtForward: carry.broughtForward,
+          carriedForward: carry.carriedForward,
+          total: carry.total,
+        },
+      } : {}),
+    })
+    for (const slice of plan.slices) {
+      while (chunksBySheet.length <= slice.sheet) chunksBySheet.push([])
+      chunksBySheet[slice.sheet]!.push(renderFlowTableSlice(
+        table, columns, rows, rowHeights, slice, geom, carry, headerHeight, bandHeight,
+      ))
+    }
+    cursorSheet = plan.nextSheet
+    cursorY = plan.nextY
+    if (cursorY >= bodyBottom - GEOMETRY_EPS) {
+      cursorSheet += 1
+      cursorY = body.y
+    }
+  }
+
+  const sheetCount = chunksBySheet.length
+  const renderStatic = (entries: typeof staticElements): string => entries
+    .map((entry) => renderBodyElement(entry.element, ctx, sheet, body, entry.index, oracle))
+    .join('')
+  const staticFirst = renderStatic(staticElements.filter((entry) => !entry.repeat))
+  const staticRepeat = renderStatic(staticElements.filter((entry) => entry.repeat))
+
+  return chunksBySheet.map((chunks, index) => {
+    const bodyHtml = `${index === 0 ? staticFirst : ''}${staticRepeat}${chunks.join('')}`
+    return renderSheetFrame(sheet, furniture, ctx, index, sheetCount, bodyHtml)
+  })
+}
+
+function buildResult(layout: Layout, sheets: string[]): RenderResult {
+  const dims = sheetDimensions(layout.sheet)
+  const margins = layout.sheet.margins
+  const pageRule = `@page { size: ${pt(dims.w)} ${pt(dims.h)}; ` +
+    `margin: ${pt(margins.top)} ${pt(margins.right)} ${pt(margins.bottom)} ${pt(margins.left)}; }`
+  const html = `<style>${pageRule}</style>\n<div class="sure-document">\n${sheets.join('\n')}\n</div>`
+  return { sheets, html, sheetCount: sheets.length }
+}
+
+/**
+ * Render a layout to flat sheet siblings. The renderer owns `@page` geometry
+ * (`design §11`); the sure-ui block owns everything on screen. Guards are
+ * evaluated before any sheet is produced, so a failed guard emits nothing.
  */
 export function renderDocument(input: RenderInput): RenderResult {
   const layout = parseLayout(input.layout)
@@ -658,6 +1083,14 @@ export function renderDocument(input: RenderInput): RenderResult {
     dataRows: data.rows ?? [],
     capturedAt: data.capturedAt,
   }
+  if (layout.guards) {
+    for (const rule of layout.guards) {
+      const passed = evaluateGuard(rule, { params: ctx.params, rows: ctx.dataRows })
+      if (!passed) {
+        fail('E_GUARD', `a guard failed: ${rule}`, 'do not print. Recompute server-side and re-render.', { rule })
+      }
+    }
+  }
   // Wrap the injected measurer so an unresolvable token fails E_FONT (A32).
   const oracle = input.oracle ? createMeasurementOracle(input.oracle) : undefined
 
@@ -667,15 +1100,13 @@ export function renderDocument(input: RenderInput): RenderResult {
   const furniture = collectFurniture(
     [...layout.bands, ...panels.flatMap((panelBands) => panelBands)].flatMap((band) => band.elements),
   )
+  if (layout.mode === 'flow') {
+    const flowSheets = renderFlowSheets(layout, furniture, ctx, oracle)
+    if (flowSheets) return buildResult(layout, flowSheets)
+  }
   const sheetCount = panels.length
   const sheets = panels.map((bands, index) => renderSheet(layout.sheet, bands, furniture, ctx, index, sheetCount, oracle))
-
-  const dims = sheetDimensions(layout.sheet)
-  const margins = layout.sheet.margins
-  const pageRule = `@page { size: ${pt(dims.w)} ${pt(dims.h)}; ` +
-    `margin: ${pt(margins.top)} ${pt(margins.right)} ${pt(margins.bottom)} ${pt(margins.left)}; }`
-  const html = `<style>${pageRule}</style>\n<div class="sure-document">\n${sheets.join('\n')}\n</div>`
-  return { sheets, html, sheetCount }
+  return buildResult(layout, sheets)
 }
 
 /** One panel is still a document result; a fragment is a panel, not a sheet (§9.3). */

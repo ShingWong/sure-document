@@ -22,11 +22,14 @@ export type {
   LineElement,
   RectElement,
   ImageElement,
+  TableColumn,
+  TableCarryForward,
   TableElement,
   FigureElement,
   FurnitureElement,
   Element,
   Band,
+  LayoutMode,
   Layout,
 } from './layout.js'
 
@@ -42,11 +45,15 @@ export {
 export type {
   EvalContext,
   Scalar,
+  FormatOptions,
   MeasurementInput,
   Measurement,
   MeasurementOracle,
   FontToken,
 } from './format.js'
+
+export { evaluateGuard } from './guard.js'
+export type { GuardContext } from './guard.js'
 
 export { DocumentError } from './errors.js'
 export type { ErrorCode } from './errors.js'

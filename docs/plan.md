@@ -150,6 +150,13 @@ crosses a boundary, and a row taller than the printable body fails `E_LAYOUT`
 (A33). `fit: width|page` is one uniform scale applied *after* pagination — it
 never changes the sheet cut or the numbering plan (A21).
 
+**Status (2026-12-15, 0.2.0):** flowing `table` pagination shipped — physical
+body/margin awareness, repeated `<thead>`, optional carried/brought-forward and
+total bands, accounting negative formatting, and closed-grammar `layout.guards`
+with fail-closed `E_GUARD`. A 100-row Trial Balance projects in ~0.8 ms median
+(5-run budget < 10 ms). Full section flow, keep-together sections, section marks
+and the TOC fixed point remain Phase 5 follow-ups (`design.md §16`).
+
 ## Phase 6 — the cancellation notice
 
 The ten-day cure letter: `document-sheet` + `document-note` + `document-signature` + dates from

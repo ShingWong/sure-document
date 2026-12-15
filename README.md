@@ -98,13 +98,17 @@ Acceptance assertions (A8, A16, A19, A30, A31, A33, …) live in
 [`tests/render.test.ts`](tests/render.test.ts).
 
 Measured on this machine (Linux x64, Intel Xeon E5-2698 v4 @ 2.20 GHz, Node
-v22.23.4):
+v22.23.5):
 
 | Workload | Sheets | HTML | Median | p95 | Throughput |
 |---|---:|---:|---:|---:|---:|
-| 12 positioned text elements | 1 | 2.2 KB | 0.061 ms | 0.177 ms | ~16,300 renders/s |
-| 40-row statement table | 1 | 6.1 KB | 0.084 ms | 0.268 ms | ~11,900 renders/s |
-| ten flat sibling sheets | 10 | 11.5 KB | 0.180 ms | 0.434 ms | ~5,600 renders/s |
+| 12 positioned text elements | 1 | 2.2 KB | 0.064 ms | 0.239 ms | ~15,700 renders/s |
+| 40-row statement table | 1 | 6.1 KB | 0.086 ms | 0.222 ms | ~11,700 renders/s |
+| ten flat sibling sheets | 10 | 11.5 KB | 0.182 ms | 0.415 ms | ~5,500 renders/s |
+| 100-row flow Trial Balance (guards + carry-forward) | 3 | 36.6 KB | 0.801 ms | 1.294 ms | ~1,250 renders/s |
+
+`npm run bench` enforces a 5-run median budget of **< 10 ms** for the 100-row
+Trial Balance projection (measured median 0.783 ms on the host above).
 
 These are in-memory render numbers on one host, not a guarantee; rerun the
 benchmark on your hardware. Browser print-to-PDF compilation happens in the host
@@ -119,16 +123,22 @@ do.
   `table`, `figure`) are placed on a physical point grid. The renderer emits its
   own `@page` dimensions and margins, repeated three-zone headers/footers and a
   true `Page N of M`.
+- **Flowing financial tables:** `mode: "flow"` paginates `table` rows across
+  sheets inside the printable body (margins, gutter and furniture subtracted),
+  repeats `<thead>` on every continued sheet, never splits a row (`E_LAYOUT`),
+  and supports optional carried-forward / brought-forward / total bands plus
+  accounting negatives `(1,234.56)`.
 - **Closed expression grammar:** a strict micro-parser with explicit lexical
   scope — no `eval()`, no dynamic code execution, no implicit parent scopes.
   Out-of-scope bare access trips `E_SCOPE_INVALID`.
+- **Closed-grammar guards:** `layout.guards` (or `evaluateGuard`) evaluate
+  reconciliation rules against supplied totals and rows; a failed guard throws
+  `E_GUARD` before any HTML is produced, so an unbalanced statement cannot print.
 - **Deterministic measurement oracle:** point tables derived from
   `@shing.wong/sure-ui`'s `SURE_TYPOGRAPHY` export. Layouts evaluate identically
   regardless of host clock, locale, OS font lookup or network state.
 - **Fail-closed diagnostics:** malformed geometry, unknown paper, scope errors
-  and guard failures carry stable codes with actionable hints. Guard declarations
-  are validated upstream by sure-factor; `E_GUARD` is reserved for server-side
-  reconciliation, which is the next acceptance gate (A5).
+  and guard failures carry stable codes with actionable hints.
 - **Machine-native envelopes:** errors are emitted as structured envelopes and
   as journal events, so a supervising agent can diagnose a failed command it
   never ran.
@@ -155,7 +165,7 @@ do.
 | `@shing.wong/sure-store` | `^0.4.1` | Public component definitions (`sure-store/components/`) with synthetic goldens |
 | `@shing.wong/sure-factor` | `^0.6.2` | Catalog schema compiler: field metadata, print bindings, guard validation |
 | `@shing.wong/sure-ui` | `^0.3.7` | Theme tokens and `SURE_TYPOGRAPHY`, mapping `--sure-font-*` to physical point metrics |
-| **`@shing.wong/sure-document`** | `0.1.0` | Pure layout projection, expressions, band arithmetic and print emission |
+| **`@shing.wong/sure-document`** | `0.2.0` | Pure layout projection, expressions, flow-table pagination, guards and print emission |
 
 ---
 
@@ -165,10 +175,11 @@ do.
 npm install @shing.wong/sure-document
 ```
 
-The current release is `0.1.0`. Include sure-ui's compiled CSS in the host
+The current release is `0.2.0`. Include sure-ui's compiled CSS in the host
 (for example via `compose()` from `@shing.wong/sure-ui@0.3.7`) so the emitted
-`.sure-document__*` classes are painted. Flow mode and the table of contents are
-still on the roadmap; see [docs/plan.md](docs/plan.md).
+`.sure-document__*` classes are painted. Flow-mode `table` pagination and
+accounting negatives shipped in 0.2.0; the table of contents and full section
+flow remain on the roadmap; see [docs/plan.md](docs/plan.md).
 
 ---
 

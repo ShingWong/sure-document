@@ -190,6 +190,12 @@ describe('formatCurrency (design §6)', () => {
     expect(formatCurrency(1.005, '¤ #,##0.00')).toBe('$1.01')
   })
 
+  it('supports accounting parentheses without changing the default minus form', () => {
+    expect(formatCurrency(-1234.56, '¤ #,##0.00', { accounting: true })).toBe('($1,234.56)')
+    expect(formatCurrency(1234.56, '¤ #,##0.00', { accounting: true })).toBe('$1,234.56')
+    expect(formatCurrency(-1234.56, '¤ #,##0.00')).toBe('-$1,234.56')
+  })
+
   it('throws E_FORMAT for an unrenderable value or pattern', () => {
     expectCode(() => formatCurrency(Number.NaN, '¤ #,##0.00'), 'E_FORMAT')
     expectCode(() => formatCurrency(1, '¤'), 'E_FORMAT')
@@ -205,6 +211,12 @@ describe('formatNumber (design §6)', () => {
 
   it('honours grouping and a single decimal place when declared', () => {
     expect(formatNumber(1234.56, '#,##0.0')).toBe('1,234.6')
+  })
+
+  it('prints accounting negatives as (1,234.56) when declared', () => {
+    expect(formatNumber(-1234.56, '#,##0.00', { accounting: true })).toBe('(1,234.56)')
+    expect(formatNumber(1234.56, '#,##0.00', { accounting: true })).toBe('1,234.56')
+    expect(formatNumber(-42, '###0.00')).toBe('-42.00')
   })
 
   it('throws E_FORMAT for an unrenderable value or pattern', () => {
