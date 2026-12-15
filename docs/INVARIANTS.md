@@ -1,13 +1,13 @@
 # sure-document — invariant spec
 
 > Status: specified
-> Owner: `sure-document` owner (OpenCode subagent) · Version: 0.2.0 · License: MIT
+> Owner: `sure-document` owner (OpenCode subagent) · Version: 0.2.1 · License: MIT
 > Depends on: `@shing.wong/sure-ui` (classes + typography), `sure-state` (rows),
 > `sure-factor` / `sure-store` (catalog) · Consumers: `sure-mail` print,
 > `sure-store` document parts, future reports
 > Brain: `sure-document` (`positronic_* --dir <sure-document checkout>`)
 
-**Evidence snapshot:** 2026-12-15, version `0.2.0`. `npm run verify` is green
+**Evidence snapshot:** 2026-12-15, version `0.2.1`. `npm run verify` is green
 (lint, build, 129 tests: layout, format, render, generator, gates, invariants,
 flow tables and guards, error/typography/docs/examples/exports gates);
 `npm run bench` enforces the 100-row Trial Balance 5-run median `< 10 ms`

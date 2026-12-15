@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.1] - 2026-12-15
+
+### Release plumbing
+
+- Patch release to validate the GitHub OIDC trusted-publisher release workflow;
+  no runtime or API changes.
+
 ## [0.2.0] - 2026-12-15
 
 ### Flow-mode financial tables
