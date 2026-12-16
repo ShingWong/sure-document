@@ -40,7 +40,7 @@ import {
 import { fail, DocumentError, type ErrorCode } from './errors.js'
 import { evaluateGuard } from './guard.js'
 import { planFlowTable, type FlowTableSlice } from './flow.js'
-import { sanitizeInlineSvg } from './svg.js'
+import { sanitizeInlineSvgDetailed } from './svg.js'
 
 // ---------------------------------------------------------------------------
 // Public input/output shapes
@@ -133,10 +133,6 @@ function escapeHtml(value: string): string {
   return out
 }
 
-function isEffectivelyEmptySvg(svg: string): boolean {
-  return /^<svg\b[^>]*\/>$/.test(svg)
-}
-
 function renderWordmark(element: ImageElement): string {
   const raw = element as unknown as Record<string, unknown>
   const wordmark = raw.wordmark
@@ -181,7 +177,7 @@ function propagate<T>(code: ErrorCode, message: string, action: () => T): T {
 function sheetDimensions(sheet: Sheet): { w: number; h: number } {
   const size: PaperSize = sheet.size
   if (typeof size === 'string') {
-    const dims = PAPER_SIZES[size]
+    const dims = Object.prototype.hasOwnProperty.call(PAPER_SIZES, size) ? PAPER_SIZES[size] : undefined
     if (!dims) fail('E_PAPER', `unknown paper size "${size}"`, 'the parser resolves the sheet to points.', { size })
     return dims
   }
@@ -882,11 +878,11 @@ function renderBodyElement(
       let inner: string
       const rawSvg = typeof element.svg === 'string' ? element.svg : ''
       if (rawSvg.trim().length > 0) {
-        const sanitized = sanitizeInlineSvg(rawSvg, {
+        const sanitized = sanitizeInlineSvgDetailed(rawSvg, {
           alt: element.alt,
           monochrome: element.monochrome === true,
         })
-        inner = isEffectivelyEmptySvg(sanitized) ? renderWordmark(element) : sanitized
+        inner = sanitized.renderable ? sanitized.svg : renderWordmark(element)
       } else {
         inner = renderWordmark(element)
       }
@@ -916,15 +912,10 @@ function panelsOf(layout: Layout): Band[][] {
   const panels = layout.panels
   if (!Array.isArray(panels) || panels.length === 0) return [layout.bands]
   return panels.map((raw, index) => {
-    let bands: unknown
-    if (Array.isArray(raw)) bands = raw
-    else if (isRecord(raw) && Array.isArray(raw.bands)) bands = raw.bands
-    else if (isRecord(raw) && Array.isArray(raw.elements)) bands = [{ elements: raw.elements }]
-    else {
+    if (!Array.isArray(raw)) {
       return fail('E_LAYOUT', `panels[${index}] is not a band list`, 'a panel is an array of bands or {bands: []}.', { index })
     }
-    // Reuse the verified normalizer for panel bands rather than redefining it.
-    return parseLayout({ sheet: layout.sheet, bands }).bands
+    return raw as Band[]
   })
 }
 

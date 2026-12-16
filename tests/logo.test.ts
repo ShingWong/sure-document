@@ -106,6 +106,9 @@ describe('document-logo / image — inline SVG contract (A18)', () => {
       { svg: '', alt: golden.alt, fallback: 'wordmark', wordmark: golden.wordmark },
       { svg: '   \n ', alt: golden.alt, fallback: 'wordmark', wordmark: golden.wordmark },
       { svg: '<svg/>', alt: golden.alt, fallback: 'wordmark', wordmark: golden.wordmark },
+      { svg: '<svg><g></g></svg>', alt: golden.alt, fallback: 'wordmark', wordmark: golden.wordmark },
+      { svg: '<svg><title>Acme</title><desc>Empty mark</desc></svg>', alt: golden.alt, fallback: 'wordmark', wordmark: golden.wordmark },
+      { svg: '<svg><text>   </text></svg>', alt: golden.alt, fallback: 'wordmark', wordmark: golden.wordmark },
     ]
     for (const extra of cases) {
       const html = renderDocument({ layout: fixed([image(extra)]) }).html
@@ -117,6 +120,29 @@ describe('document-logo / image — inline SVG contract (A18)', () => {
       expect(html).not.toContain('<img')
       expect(html).not.toContain('<svg')
     }
+  })
+
+  it('treats a nested shape primitive or non-whitespace text as renderable SVG content', () => {
+    for (const svg of [
+      '<svg viewBox="0 0 10 10"><g><rect width="10" height="10"/></g></svg>',
+      '<svg viewBox="0 0 10 10"><text x="1" y="8">Acme</text></svg>',
+    ]) {
+      const html = renderDocument({ layout: fixed([image({ svg, alt: golden.alt, fallback: 'wordmark', wordmark: golden.wordmark })]) }).html
+      expect(html).toContain('<svg')
+      expect(html).not.toContain('font-size:14pt')
+    }
+  })
+
+  it('preserves transparent paint in the monochrome render path', () => {
+    const html = renderDocument({
+      layout: fixed([image({
+        svg: '<svg viewBox="0 0 10 10"><path d="M0 0" fill=" none " stroke="transparent"/><rect width="1" height="1" fill="transparent"/></svg>',
+        alt: golden.alt,
+        monochrome: true,
+      })]),
+    }).html
+    expect(html).toContain('<path d="M0 0" fill=" none " stroke="transparent"/>')
+    expect(html).toContain('<rect width="1" height="1" fill="transparent"/>')
   })
 
   it('uses alt as the wordmark when no wordmark option is supplied, and escapes it', () => {

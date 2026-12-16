@@ -625,3 +625,48 @@ security gaps in `SURE-DOC-005` and `SURE-DOC-006` and completes the
   through partially sanitised. The minor bump follows §4.2 of
   `docs/INVARIANTS.md` (rejecting a previously accepted layout is breaking
   before 1.0); all other elements, classes and formatter bytes are unchanged.
+
+---
+
+## 18. Addendum — 2026-12-16: SVG sanitizer security hardening (0.3.1)
+
+**Supersedes only the validation details of §17 where stricter; no change to the
+element model, fixed-mode geometry, sure-ui classes, exports or deterministic
+serialisation.** Version `0.3.1` supersedes the staged-but-never-approved
+`0.3.0` package and closes the security-review findings before release.
+
+- **Prototype-safe lookup tables.** Inline-SVG entities resolve through a `Map`
+  and named paper sizes through own-property checks, so inherited `Object`
+  members (`constructor`, `__proto__`, `toString`, `valueOf`,
+  `hasOwnProperty`) are rejected as `E_SVG`/`E_PAPER`.
+- **Strict per-attribute SVG value allowlists.** Paint accepts only safe
+  keywords, hex colors, CSS named colors and numeric
+  `rgb()/rgba()/hsl()/hsla()`; lengths allow `px/pt/pc/mm/cm/in/em/ex/rem/%` and
+  reject `vw`/`vh`/`calc()`; `viewBox` is exactly four finite numbers; roles,
+  fill/clip rules, line caps/joins, anchors, baselines and font/rendering
+  attributes use keyword allowlists; `d`, `points` and `transform` are parsed
+  for valid character sets and command/arity grammar. Forbidden patterns also
+  run on whitespace/control-stripped values (defence-in-depth against
+  `java script:`).
+- **IDs, ARIA and nested `<svg>`.** `id` is accepted only on `<title>`/`<desc>`
+  as a unique XML NCName that is not DOM-clobbering or
+  `figure-*-title`/`figure-*-desc`, and is referenced by same-SVG
+  `aria-labelledby`/`aria-describedby`. `aria-*` is restricted to `aria-label`,
+  `aria-labelledby`, `aria-describedby`, `aria-hidden` and
+  `aria-roledescription`, with reference resolution; all other `aria-*`
+  attributes fail `E_SVG`. Nested `<svg>` is rejected at any depth.
+- **Options and accessibility validation.** `sanitizeInlineSvg` validates
+  options as a plain object and `alt` as a string of XML characters; invalid
+  options fail `E_SVG` (never a bare `TypeError`) and NUL in `alt` fails before
+  output. `alt` does not inject `aria-label`/`role="img"` when the root is
+  `aria-hidden="true"` or presentational (`role="presentation"`/`"none"`).
+- **AST-aware fallback and monochrome paints.** Wordmark fallback inspects the
+  parsed AST: at least one shape primitive or non-whitespace `<text>` is
+  required, so `<svg><g></g></svg>` and `<svg><title>…</title></svg>` fall back
+  while nested shapes and real text render. Monochrome rewriting compares
+  trimmed/lower-case paint values and preserves both `none` and `transparent`.
+- **Eager parsing and bounded pre-scan.** `parseLayout` normalises and validates
+  `panels` and non-empty inline `image.svg`, so standalone parsing and
+  `renderDocument` fail identically (`E_ASYNC` for panel `src`, `E_SVG` for
+  invalid SVG). Inputs longer than `SVG_LIMITS.maxBytes` are rejected before
+  trimming and UTF-8 byte length is computed once.

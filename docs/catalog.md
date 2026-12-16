@@ -304,12 +304,12 @@ renderer never fetches an asset.
 
 | Field | Type | Contract |
 |---|---|---|
-| `svg` | `string` | Inline SVG only. Sanitised by the exported allowlist primitive `sanitizeInlineSvg` (`SURE-DOC-005`): allowed elements `svg`, `g`, `path`, `rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon`, `text`, `title`, `desc`; allowed geometry/paint/transform/accessibility attributes. Anything else — scripts, event handlers, `<foreignObject>`/`<iframe>`/`<object>`/`<embed>`, `<style>`/CSS `url()`/`@import`, `javascript:`/`data:` URLs, `href`/`xlink:href`/`<use>`, DOCTYPE/ENTITY, malformed XML, illegal control characters, or input over 32 KiB / 512 elements / depth 32 — fails closed with `E_SVG` before any sheet is emitted. |
-| `src` | — | Not supported. Any non-empty `src` (network, file, relative or data URL) fails with `E_ASYNC`; the renderer is synchronous and inline-only (`SURE-DOC-006`). An empty string is treated as a missing asset. |
-| `alt` | `string` | Accessible name. When the `<svg>` root has no authored `aria-label`/`aria-labelledby`, it is emitted as `aria-label`; `role="img"` is added when the root has no role. Authored `<title>`, `<desc>`, `role` and `aria-*` are preserved and escaped. |
+| `svg` | `string` | Inline SVG only. Sanitised by the exported allowlist primitive `sanitizeInlineSvg` (`SURE-DOC-005`): allowed elements `svg`, `g`, `path`, `rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon`, `text`, `title`, `desc`; strict per-attribute value grammars for geometry, paint, transform and accessibility. Anything else — scripts, event handlers, `<foreignObject>`/`<iframe>`/`<object>`/`<embed>`, nested `<svg>`, `<style>`/CSS `url()`/`@import`/`var()`/`image-set()`, `javascript:`/`data:` URLs (including whitespace-obfuscated schemes), `href`/`xlink:href`/`<use>`, out-of-allowlist attribute values or IDs/ARIA, DOCTYPE/ENTITY, malformed XML, illegal control characters, or input over 32 KiB / 512 elements / depth 32 — fails closed with `E_SVG`; invalid inline SVG is also rejected eagerly by `parseLayout` before any sheet is emitted. |
+| `src` | — | Not supported. Any non-empty `src` (network, file, relative or data URL) fails with `E_ASYNC`; the renderer is synchronous and inline-only (`SURE-DOC-006`). An empty string is treated as a missing asset. `parseLayout` validates `src` inside `panels` too, so standalone parsing and `renderDocument` fail consistently. |
+| `alt` | `string` | Accessible name. When the `<svg>` root has no authored `aria-label`/`aria-labelledby`, it is emitted as `aria-label`; `role="img"` is added when the root has no role. Authored `<title>`, `<desc>`, `role` and `aria-*` are preserved and escaped. No label or role is injected when the root is `aria-hidden="true"` or presentational (`role="presentation"`/`"none"`). |
 | `maxHeight` | `number` (pt) | Sets `--sure-graphic-max-height` on `.sure-document__graphic`; sure-ui's `max-width:100%; max-height:100%; height:auto` rules preserve the SVG's intrinsic aspect ratio from its `viewBox`/`width`/`height`/`preserveAspectRatio`. |
-| `monochrome` | `boolean` | Adds `sure-document__graphic--monochrome` and emits the sanitised SVG with `color="currentColor"`; explicit `fill`, `stroke` and `color` paints are rewritten to `currentColor` (except `none`). Prints monochrome, never a baked palette. |
-| `fallback` | `"wordmark"` | Default and only mode. When `svg` is absent, empty, whitespace-only or effectively empty (`<svg/>`), render the wordmark fallback — never an `<img>` or broken-image box. |
+| `monochrome` | `boolean` | Adds `sure-document__graphic--monochrome` and emits the sanitised SVG with `color="currentColor"`; explicit `fill`, `stroke` and `color` paints are rewritten to `currentColor` (except `none` and `transparent`, compared trimmed/lower-case). Prints monochrome, never a baked palette. |
+| `fallback` | `"wordmark"` | Default and only mode. When `svg` is absent, empty, whitespace-only or effectively empty after parsing — no shape primitive and no non-whitespace `<text>` (e.g. `<svg/>`, `<svg><g></g></svg>`, `<svg><title>Acme</title></svg>`) — render the wordmark fallback, never an `<img>` or broken-image box. |
 | `wordmark` | `string \| { text?, size?, bold?, italic? }` | Wordmark text and optional print styling used by the fallback. Text is HTML-escaped; when omitted, `alt` is used. `size` is in points, and `bold`/`italic` are booleans. |
 
 Example invoice header element:
@@ -354,31 +354,56 @@ from the package root:
 - **Elements:** `svg`, `g`, `path`, `rect`, `circle`, `ellipse`, `line`,
   `polyline`, `polygon`, `text`, `title`, `desc`.
 - **Attributes:** `xmlns` (exactly `http://www.w3.org/2000/svg`), `version`,
-  `id`, `role`, `aria-*` (`aria-label`, `aria-labelledby`, etc.), `viewBox`,
-  `preserveAspectRatio`, `width`, `height`, `x`, `y`, `x1`, `y1`, `x2`, `y2`,
-  `cx`, `cy`, `r`, `rx`, `ry`, `d`, `points`, `dx`, `dy`, `transform`, `fill`,
-  `fill-opacity`, `fill-rule`, `stroke`, `stroke-width`, `stroke-linecap`,
-  `stroke-linejoin`, `stroke-dasharray`, `stroke-dashoffset`,
-  `stroke-miterlimit`, `stroke-opacity`, `opacity`, `color`, `clip-rule`,
-  `text-anchor`, `dominant-baseline`, `font-family`, `font-size`, `font-weight`,
-  `font-style`, `letter-spacing`, `shape-rendering`.
+  `id` (only on `<title>`/`<desc>`, unique XML NCName, non-clobbering, not
+  `figure-*-title`/`figure-*-desc`, referenced by same-SVG
+  `aria-labelledby`/`aria-describedby`), `role`, `aria-*` (only `aria-label`,
+  `aria-labelledby`, `aria-describedby`, `aria-hidden`,
+  `aria-roledescription`), `viewBox`, `preserveAspectRatio`, `width`, `height`,
+  `x`, `y`, `x1`, `y1`, `x2`, `y2`, `cx`, `cy`, `r`, `rx`, `ry`, `d`, `points`,
+  `dx`, `dy`, `transform`, `fill`, `fill-opacity`, `fill-rule`, `stroke`,
+  `stroke-width`, `stroke-linecap`, `stroke-linejoin`, `stroke-dasharray`,
+  `stroke-dashoffset`, `stroke-miterlimit`, `stroke-opacity`, `opacity`,
+  `color`, `clip-rule`, `text-anchor`, `dominant-baseline`, `font-family`,
+  `font-size`, `font-weight`, `font-style`, `letter-spacing`,
+  `shape-rendering`.
+- **Value grammars:** paint accepts safe keywords (`none`, `transparent`,
+  `currentColor`), hex colors, CSS named colors and numeric
+  `rgb()/rgba()/hsl()/hsla()` only; lengths allow `px/pt/pc/mm/cm/in/em/ex/rem/%`
+  (reject `vw`/`vh`/`calc()`); `viewBox` is exactly four finite numbers with
+  positive size; `role`, `fill-rule`, `clip-rule`, `stroke-linecap`,
+  `stroke-linejoin`, `text-anchor`, `dominant-baseline`, `font-style`,
+  `font-weight` and `shape-rendering` are keyword allowlists; `d`, `points` and
+  `transform` are parsed for valid commands/arity/characters; `aria-labelledby`/
+  `aria-describedby` references must resolve to IDs in the same SVG. Generic
+  forbidden patterns also run on whitespace/control-stripped values as
+  defence-in-depth.
 - **Rejected:** any other element or attribute (including `script`, `style`,
   `foreignObject`, `iframe`, `object`, `embed`, `use`, `image`, `a`, `href`,
-  `xlink:href`, `on*`, inline `style`), CSS `url()`/`@import`, `javascript:`/
-  `data:`/`vbscript:` values, backslash escapes, comments are stripped, and
-  entities are limited to `&amp; &lt; &gt; &quot; &apos;` or numeric XML
-  character references. Text is allowed only in `text`/`title`/`desc`; shape
-  primitives must be empty; exactly one `<svg>` root is required; malformed XML,
-  DOCTYPE/ENTITY/processing instructions and illegal control characters fail.
+  `xlink:href`, `on*`, inline `style`), nested `<svg>`, CSS
+  `url()`/`@import`/`var()`/`image-set()`, `javascript:`/`data:`/`vbscript:`
+  values (including whitespace-obfuscated schemes), disallowed `aria-*`, IDs on
+  other elements or duplicate/orphan IDs, out-of-allowlist attribute values,
+  backslash escapes, comments are stripped, and entities are limited to
+  `&amp; &lt; &gt; &quot; &apos;` or numeric XML character references (prototype
+  member names are not entities). Text is allowed only in `text`/`title`/`desc`;
+  shape primitives must be empty; exactly one `<svg>` root is required;
+  malformed XML, DOCTYPE/ENTITY/processing instructions and illegal control
+  characters fail.
 - **Limits (`SVG_LIMITS`):** `maxBytes: 32768` (UTF-8), `maxElements: 512`
-  (including root), `maxDepth: 32` (including root).
-- **Options:** `alt` adds `aria-label` and `role="img"` only when the root has
-  no authored name/role; `monochrome` sets `color="currentColor"`, rewrites
-  `fill`/`stroke`/`color` paints except `none` to `currentColor`, and sets root
-  `fill="currentColor"` when absent. Output is deterministic and re-serialised
-  with XML-escaped attributes/text.
+  (including root), `maxDepth: 32` (including root). Inputs longer than
+  `maxBytes` are rejected before trimming; UTF-8 length is computed once.
+- **Options:** options must be a plain object or omitted; `alt` must be a string
+  of XML characters and `monochrome` a boolean (invalid options fail `E_SVG`,
+  never `TypeError`). `alt` adds `aria-label` and `role="img"` only when the root
+  has no authored name/role and is neither `aria-hidden="true"` nor
+  presentational (`role="presentation"`/`"none"`); `monochrome` sets
+  `color="currentColor"`, rewrites `fill`/`stroke`/`color` paints except
+  `none`/`transparent` (trimmed, case-insensitive) to `currentColor`, and sets
+  root `fill="currentColor"` when absent. Output is deterministic and
+  re-serialised with XML-escaped attributes/text.
 - **Failure:** throws `DocumentError` with code `E_SVG` before any sheet is
-  emitted.
+  emitted; non-empty inline `image.svg` is also validated eagerly by
+  `parseLayout` (including panels), alongside `image.src` failing `E_ASYNC`.
 
 #### Watermark rules
 

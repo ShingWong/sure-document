@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { DocumentError } from '../src/errors.ts'
 import { PAPER_SIZES, bodyBox, parseLayout, type PaperSize } from '../src/layout.ts'
+import { renderDocument } from '../src/index.ts'
 
 /** A minimal valid fixed layout; the caller overrides sheet fields. */
 function input(sheet: Record<string, unknown> = {}, extra: Record<string, unknown> = {}): Record<string, unknown> {
@@ -107,6 +108,20 @@ describe('parseLayout — paper normalization (A19, A19b)', () => {
     expect(failure(() => parseLayout(input({ size: { unit: 'cm', w: 100, h: 100 } }))).code).toBe('E_PAPER')
     expect(failure(() => parseLayout(input({ size: { unit: 'pt', w: '612', h: 792 } }))).code).toBe('E_PAPER')
   })
+
+  it('rejects Object.prototype names as paper sizes with E_PAPER', () => {
+    for (const name of ['constructor', '__proto__', 'toString', 'valueOf', 'hasOwnProperty']) {
+      const error = failure(() => parseLayout(input({ size: name })))
+      expect(error.code).toBe('E_PAPER')
+      expect(error.hint).toMatch(/valid names/)
+    }
+    const error = failure(() => bodyBox({
+      size: '__proto__' as PaperSize,
+      orientation: 'portrait',
+      margins: { top: 36, right: 36, bottom: 36, left: 36 },
+    }))
+    expect(error.code).toBe('E_PAPER')
+  })
 })
 
 describe('parseLayout — binding and body box (A20)', () => {
@@ -185,6 +200,62 @@ describe('parseLayout — malformed layout (E_LAYOUT)', () => {
         { kind: 'header', zones: { left: 'Example' }, repeat: 'notFirst' },
       ],
     })
+  })
+})
+
+describe('parseLayout — panels and eager SVG validation (SURE-DOC-005/006)', () => {
+  it('rejects panel image.src standalone and through renderDocument with E_ASYNC', () => {
+    const layout = input({}, {
+      panels: [{
+        bands: [{
+          elements: [{ kind: 'image', x: 1, y: 1, w: 10, h: 10, src: 'https://example.com/logo.png', alt: 'Logo' }],
+        }],
+      }],
+    })
+    expect(failure(() => parseLayout(layout)).code).toBe('E_ASYNC')
+    expect(failure(() => renderDocument({ layout })).code).toBe('E_ASYNC')
+  })
+
+  it('rejects invalid inline SVG eagerly in bands and panels with E_SVG', () => {
+    const invalidSvgs = [
+      '<svg><script>alert(1)</script></svg>',
+      '<svg width="100vw"><path d="M0 0"/></svg>',
+      '<svg><g><svg/></g></svg>',
+      '<svg><text>&constructor;</text></svg>',
+    ]
+    for (const svg of invalidSvgs) {
+      const bandLayout = input({}, {
+        bands: [{ elements: [{ kind: 'image', x: 1, y: 1, w: 10, h: 10, svg, alt: 'Logo' }] }],
+      })
+      expect(failure(() => parseLayout(bandLayout)).code).toBe('E_SVG')
+      expect(failure(() => renderDocument({ layout: bandLayout })).code).toBe('E_SVG')
+
+      const panelLayout = input({}, {
+        panels: [{ bands: [{ elements: [{ kind: 'image', x: 1, y: 1, w: 10, h: 10, svg, alt: 'Logo' }] }] }],
+      })
+      expect(failure(() => parseLayout(panelLayout)).code).toBe('E_SVG')
+      expect(failure(() => renderDocument({ layout: panelLayout })).code).toBe('E_SVG')
+    }
+  })
+
+  it('normalizes all panel shapes and accepts valid inline SVG in panels', () => {
+    const layout = input({}, {
+      panels: [
+        { bands: [{ elements: [{ kind: 'image', x: 1, y: 1, w: 10, h: 10, svg: '<svg viewBox="0 0 10 10"><rect width="10" height="10"/></svg>', alt: 'Logo' }] }] },
+        [{ elements: [] }],
+        { elements: [] },
+      ],
+    })
+    const parsed = parseLayout(layout)
+    expect(parsed.panels).toHaveLength(3)
+    const result = renderDocument({ layout })
+    expect(result.sheetCount).toBe(3)
+    expect(result.html).toContain('<rect width="10" height="10"/>')
+  })
+
+  it('rejects malformed panels with E_LAYOUT', () => {
+    expect(failure(() => parseLayout({ ...input(), panels: 'not-an-array' })).code).toBe('E_LAYOUT')
+    expect(failure(() => parseLayout(input({}, { panels: ['bad'] }))).code).toBe('E_LAYOUT')
   })
 })
 

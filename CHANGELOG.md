@@ -1,7 +1,64 @@
 <!-- SPDX-License-Identifier: MIT -->
 # Changelog
 
-## [0.3.0] - 2026-12-16
+## [0.3.1] - 2026-12-16
+
+### Security hardening — SVG sanitizer review findings
+
+Patch release superseding `0.3.0`, which was staged on npm on 2026-12-16 but
+never approved or published live. Do not approve the old `0.3.0` stage; it
+remains staged until rejected or expired. `0.3.1` keeps the 0.3.0 public
+exports, classes and safe document output, and closes the security-review
+findings before release.
+
+- **Prototype-safe lookups.** `NAMED_ENTITIES` is a `Map` and `PAPER_SIZES`
+  lookups use own-property checks, so `&constructor;`, `&__proto__;`,
+  `&toString;`, `&valueOf;`, `&hasOwnProperty;` and prototype paper names fail
+  `E_SVG`/`E_PAPER` instead of resolving inherited `Object` members.
+- **Strict SVG attribute allowlists.** Paint values accept only safe keywords,
+  hex colors, CSS named colors and numeric `rgb()/rgba()/hsl()/hsla()` (rejecting
+  `var()`, `image-set()`, `url()` and whitespace-stripped schemes such as
+  `java script:`); lengths allow pt/px/pc/mm/cm/in/em/ex/rem/% but reject
+  `vw`/`vh`/`calc()`; `viewBox` requires exactly four finite numbers; `role`,
+  `fill-rule`, `stroke-linecap`/`linejoin`, `text-anchor`, `dominant-baseline`,
+  font and rendering attributes use keyword allowlists; `d`, `points` and
+  `transform` are parsed for valid grammar and character classes.
+- **IDs, ARIA and nesting.** `id` is accepted only on `<title>`/`<desc>` as a
+  unique non-clobbering XML NCName referenced by same-SVG
+  `aria-labelledby`/`aria-describedby` and not colliding with generated
+  `figure-*-title`/`figure-*-desc` IDs; `aria-*` is restricted to `aria-label`,
+  `aria-labelledby`, `aria-describedby`, `aria-hidden` and
+  `aria-roledescription` with validation of referenced IDs; nested `<svg>` is
+  rejected with `E_SVG`.
+- **Options and accessibility validation.** `sanitizeInlineSvg` validates that
+  options are a plain object and `alt` is a string of XML characters, so `null`
+  options and `{alt: {length: 1}}` fail `E_SVG` (never a bare `TypeError`) and
+  NUL in `alt` fails before any output. `alt` no longer injects `aria-label` or
+  `role="img"` when the root is `aria-hidden="true"` or presentational
+  (`role="presentation"`/`"none"`).
+- **AST-aware logo fallback and monochrome paint.** Wordmark fallback now inspects
+  the parsed SVG AST and requires a shape primitive or non-whitespace `<text>`,
+  so `<svg><g></g></svg>` and `<svg><title>Acme</title></svg>` fall back to the
+  wordmark while nested shapes and real text render. Monochrome rewriting trims
+  and lowercases paint values, preserving both `none` and `transparent`
+  (including padded spellings).
+- **Eager parse validation.** `parseLayout` normalises and validates `panels`
+  (rejecting panel `image.src` with `E_ASYNC`, consistent with
+  `renderDocument`) and validates non-empty inline `image.svg` with `E_SVG` at
+  parse time instead of deferring until render.
+- **Oversized input pre-scan.** Inputs longer than `SVG_LIMITS.maxBytes` are
+  rejected before `svg.trim()`, and `utf8ByteLength(svg)` is computed once for
+  in-range inputs.
+- **Tests.** Expanded SVG, layout and logo suites cover prototype-name entities
+  in text and attributes, ID collisions/clobbering, attribute/ARIA/paint/length
+  attacks, nested `<svg>`, options/`alt` validation, hidden/presentational alt
+  handling, AST empty-SVG fallback, transparent monochrome preservation, eager
+  panel/SVG validation and oversized pre-scan (210 tests total).
+
+## [0.3.0] - 2026-12-16 (staged-but-superseded, not live)
+
+> Superseded by `0.3.1` before npm approval; the staged `0.3.0` package was not
+> approved or published live.
 
 ### Security hardening — safe inline SVG and inline-only images
 

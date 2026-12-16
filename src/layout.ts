@@ -13,6 +13,7 @@
  * failure uses the stable error type from `./errors.js`.
  */
 import { fail } from './errors.js'
+import { sanitizeInlineSvg } from './svg.js'
 
 const MM_TO_PT = 72 / 25.4
 const MIN_PAPER_PT = 72
@@ -292,6 +293,10 @@ function paperNames(): string {
   return Object.keys(PAPER_SIZES).join(', ')
 }
 
+function ownPaperSize(name: string): { w: number; h: number } | undefined {
+  return Object.prototype.hasOwnProperty.call(PAPER_SIZES, name) ? PAPER_SIZES[name] : undefined
+}
+
 /**
  * Resolve a paper input to canonical portrait points. Named sizes are looked
  * up verbatim; custom sizes are converted, rounded and range-checked here and
@@ -299,7 +304,7 @@ function paperNames(): string {
  */
 function resolvePaperSize(raw: unknown): { w: number; h: number } {
   if (typeof raw === 'string') {
-    const dims = PAPER_SIZES[raw]
+    const dims = ownPaperSize(raw)
     if (!dims) {
       fail(
         'E_PAPER',
@@ -492,8 +497,7 @@ function validateImageElement(raw: Record<string, unknown>, path: string): void 
   if (raw.fallback !== undefined && raw.fallback !== 'wordmark') {
     fail('E_LAYOUT', `${path}.fallback must be "wordmark"`, 'missing or empty logos fall back to the wordmark.', { path, fallback: raw.fallback })
   }
-  if (raw.wordmark !== undefined) {
-    if (typeof raw.wordmark === 'string') return
+  if (raw.wordmark !== undefined && typeof raw.wordmark !== 'string') {
     if (!isRecord(raw.wordmark)) {
       fail('E_LAYOUT', `${path}.wordmark must be a string or {text, size?, bold?, italic?}`, 'supply the wordmark fallback text.', { path, wordmark: raw.wordmark })
     }
@@ -509,6 +513,12 @@ function validateImageElement(raw: Record<string, unknown>, path: string): void 
         fail('E_LAYOUT', `${path}.wordmark.${key} must be a boolean`, 'set true or false.', { path, key, value: wordmark[key] })
       }
     }
+  }
+  if (typeof raw.svg === 'string' && raw.svg.trim().length > 0) {
+    // Validate SVG eagerly at parse time so standalone parseLayout and
+    // renderDocument share the same E_SVG contract; rendering still sanitises
+    // with the per-image alt/monochrome options.
+    sanitizeInlineSvg(raw.svg)
   }
 }
 
@@ -554,13 +564,13 @@ function normalizeElement(raw: unknown, path: string, mode: LayoutMode): Element
   return { ...raw, ...geometry } as unknown as Element
 }
 
-function normalizeBands(raw: unknown, mode: LayoutMode): Band[] {
+function normalizeBands(raw: unknown, mode: LayoutMode, basePath = 'bands'): Band[] {
   if (raw === undefined || raw === null) return []
   if (!Array.isArray(raw)) {
-    fail('E_LAYOUT', 'layout.bands must be an array', 'a layout is {sheet, bands: []}.', { bands: raw })
+    fail('E_LAYOUT', `${basePath} must be an array`, 'a layout is {sheet, bands: []}.', { [basePath]: raw })
   }
   return raw.map((band, index) => {
-    const path = `bands[${index}]`
+    const path = `${basePath}[${index}]`
     if (!isRecord(band)) {
       fail('E_LAYOUT', `${path}: band must be an object`, 'a band is {height?, elements: []}.', { path, value: band })
     }
@@ -595,7 +605,7 @@ function normalizeBands(raw: unknown, mode: LayoutMode): Band[] {
 function sheetFrame(sheet: Sheet): { w: number; h: number } {
   const size = sheet.size
   if (typeof size === 'string') {
-    const dims = PAPER_SIZES[size]
+    const dims = ownPaperSize(size)
     if (!dims) fail('E_PAPER', `unknown paper size "${size}"`, `valid names: ${paperNames()}.`, { size })
     return sheet.orientation === 'landscape'
       ? { w: round4(dims.h), h: round4(dims.w) }
@@ -675,7 +685,22 @@ export function parseLayout(input: unknown): Layout {
 
   const bands = normalizeBands(input.bands, mode)
   const layout: Layout = { mode, sheet, bands }
-  if (Array.isArray(input.panels)) layout.panels = input.panels
+  if (input.panels !== undefined) {
+    if (!Array.isArray(input.panels)) {
+      fail('E_LAYOUT', 'layout.panels must be an array', 'each panel is an array of bands or {bands: []}.', { panels: input.panels })
+    }
+    layout.panels = input.panels.map((rawPanel, index) => {
+      const path = `panels[${index}]`
+      if (Array.isArray(rawPanel)) return normalizeBands(rawPanel, mode, path)
+      if (isRecord(rawPanel) && Array.isArray(rawPanel.bands)) {
+        return normalizeBands(rawPanel.bands, mode, `${path}.bands`)
+      }
+      if (isRecord(rawPanel) && Array.isArray(rawPanel.elements)) {
+        return normalizeBands([{ elements: rawPanel.elements }], mode, `${path}.bands`)
+      }
+      return fail('E_LAYOUT', `${path} is not a band list`, 'a panel is an array of bands or {bands: []}.', { index })
+    })
+  }
   if (input.guards !== undefined) {
     if (!Array.isArray(input.guards) || input.guards.some((guard) => typeof guard !== 'string')) {
       fail('E_LAYOUT', 'layout.guards must be an array of guard strings', 'supply guards: ["totals.total == sum(rows.amount)"].', { guards: input.guards })

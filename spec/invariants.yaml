@@ -7,7 +7,7 @@ part: sure-document
 dir: <sure-document checkout>
 owner: sure-document
 spec: docs/INVARIANTS.md
-version: 0.3.0
+version: 0.3.1
 license: MIT
 updated: 2026-12-16
 brain: sure-document
@@ -24,7 +24,7 @@ runtime:
   flow_mode: tables-implemented-sections-pending
 evidence_snapshot:
   date: 2026-12-16
-  verify: "npm run verify — PASS (lint, build, 182 tests, all doc/error/export gates)"
+  verify: "npm run verify — PASS (lint, build, 210 tests, all doc/error/export gates)"
   bench_100_rows_trial_balance:
     median_ms: 0.801
     p95_ms: 1.294
@@ -110,20 +110,29 @@ invariants:
       Raw markup is possible only through the exported allowlist primitive
       sanitizeInlineSvg. It parses a strict XML subset through allowlisted vector
       elements (svg, g, path, rect, circle, ellipse, line, polyline, polygon,
-      text, title, desc) and safe geometry/paint/transform/accessibility
-      attributes, preserves title/desc/role/aria-* and deterministic output, and
-      rejects scripts, event handlers, foreignObject/iframe/object/embed/nested
-      documents, style/CSS url()/@import, javascript:/data: URLs, external
-      href/xlink:href/use, DOCTYPE/ENTITY/PI, malformed XML, illegal control
-      characters and input over 32 KiB / 512 elements / depth 32 with E_SVG.
+      text, title, desc) and strict per-attribute value grammars for
+      geometry/paint/transform/accessibility, protects lookups against
+      Object.prototype names, restricts id to referenced unique non-clobbering
+      title/desc IDs and aria-* to five validated attributes, validates plain
+      options and XML-clean alt, preserves safe title/desc/role/ARIA and
+      deterministic output, and rejects scripts, event handlers,
+      foreignObject/iframe/object/embed/nested svg, style/CSS
+      url()/@import/var()/image-set(), javascript:/data: URLs including
+      whitespace-obfuscated schemes, external href/xlink:href/use,
+      DOCTYPE/ENTITY/PI, malformed XML, illegal control characters and input
+      over 32 KiB / 512 elements / depth 32 with E_SVG (oversized rejected
+      before trimming).
     type: security
     enforcement:
       - one audited function in src/svg.ts
       - allowlist XML parser/serializer, no regex stripping
+      - Map/own-property lookups for entities and paper sizes
     evidence:
       - src/svg.ts
+      - src/layout.ts
       - tests/svg.test.ts
       - tests/logo.test.ts
+      - tests/layout.test.ts
       - tests/invariants.test.ts
     status: tested
     failure: E_SVG before any sheet is emitted
@@ -133,17 +142,21 @@ invariants:
     statement: >
       Emitted HTML references no network resource: no link, @import, external
       stylesheet/script/font or non-inline image; any non-empty image.src
-      (network, file, relative or data URL) fails closed with E_ASYNC, and inline
-      image.svg through sanitizeInlineSvg is the only image path.
+      (network, file, relative or data URL), including inside panels in
+      standalone parseLayout, fails closed with E_ASYNC, and inline image.svg
+      validated eagerly by parseLayout and through sanitizeInlineSvg is the only
+      image path.
     type: security
     enforcement:
-      - parse validation of image.src in src/layout.ts
+      - parse validation of image.src in src/layout.ts (bands and panels)
+      - eager inline image.svg validation in parseLayout
       - sanitizer allowlist
       - source audit and output scan
     evidence:
       - src/layout.ts
       - src/render.ts
       - tests/logo.test.ts
+      - tests/layout.test.ts
       - tests/invariants.test.ts
       - tests/svg.test.ts
     status: tested

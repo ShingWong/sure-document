@@ -2,14 +2,15 @@
 # sure-document — invariant spec
 
 > Status: specified
-> Owner: `sure-document` owner (OpenCode subagent) · Version: 0.3.0 · License: MIT
+> Owner: `sure-document` owner (OpenCode subagent) · Version: 0.3.1 · License: MIT
 > Depends on: `@shing.wong/sure-ui` (classes + typography), `sure-state` (rows),
 > `sure-factor` / `sure-store` (catalog) · Consumers: `sure-mail` print,
 > `sure-store` document parts, future reports
 > Brain: `sure-document` (`positronic_* --dir <sure-document checkout>`)
 
-**Evidence snapshot:** 2026-12-16, version `0.3.0`. `npm run verify` is green
-(lint, build, 182 tests: layout, format, render, logo/SVG sanitizer, generator,
+**Evidence snapshot:** 2026-12-16, version `0.3.1` (security-hardened
+supersession of the staged-but-never-approved `0.3.0`). `npm run verify` is green
+(lint, build, 210 tests: layout, format, render, logo/SVG sanitizer, generator,
 gates, invariants, flow tables and guards, error/typography/docs/examples/exports
 gates); `npm run bench` enforces the 100-row Trial Balance 5-run median `< 10 ms`
 (measured ~0.78 ms locally on Linux x64). The repository implements fixed mode,
@@ -82,8 +83,8 @@ Without a new spec revision, `sure-document` must never become:
 | `evaluateGuard` | 0.2.0 | `(rule, {params?, rows?, row?}) -> boolean`; closed guard grammar | renderer, hosts |
 | `formatCurrency` / `formatNumber` / `formatDate` | 0.2.0 | declared pattern + typed value -> string; optional `{accounting: true}` | renderer, hosts |
 | `createMeasurementOracle` / `MeasurementOracle` | 0.2.0 | injected text measurement; resolves sure-ui tokens; drives flow table cuts | renderer, hosts |
-| `sanitizeInlineSvg` / `SVG_LIMITS` | 0.3.0 | allowlist inline-SVG parser/serializer; throws `E_SVG`; options `{alt?, monochrome?}` | hosts, `renderDocument`, layouts |
-| `DocumentError` / `ERROR_CODES` | 0.3.0 | `{code, message, hint?, details?}`; 21 stable codes (additive `E_SVG`) | hosts, agent envelopes |
+| `sanitizeInlineSvg` / `SVG_LIMITS` | 0.3.0 (hardened 0.3.1) | allowlist inline-SVG parser/serializer with strict value/ID/ARIA rules; throws `E_SVG`; options `{alt?, monochrome?}` | hosts, `renderDocument`, layouts |
+| `DocumentError` / `ERROR_CODES` | 0.3.0 (unchanged 0.3.1) | `{code, message, hint?, details?}`; 21 stable codes (additive `E_SVG`) | hosts, agent envelopes |
 | Package exports | 0.2.0 | `.`, `./layout`, `./format` (`{types, import}`) | all consumers |
 | Layout schema version | — | **no version field today** (`OPEN-SURE-DOC-005`) | hosts, agents |
 
@@ -98,7 +99,7 @@ Codes with a current raise site in `src/`:
 `E_FONT`, `E_GUARD`, `E_PAGE`, `E_PAPER`, `E_BINDING`, `E_NUMBERING`, `E_SCALE`,
 `E_SVG`, `E_ASYNC`.
 
-Codes catalogued but with **no raise site** in 0.3.0 (see `SURE-DOC-019`):
+Codes catalogued but with **no raise site** in 0.3.1 (see `SURE-DOC-019`):
 `E_FIXTURE`, `E_TOC`, `E_BLEED`, `E_IMPOSITION`, `ECONFIRM`, `EINTERACTIVE`.
 
 `DocumentError` does not carry `retryable` or `exitCode`; the host builds the
@@ -123,6 +124,12 @@ Codes catalogued but with **no raise site** in 0.3.0 (see `SURE-DOC-019`):
   fields that were previously accepted (`image.src`, non-allowlisted SVG
   markup). The migration is documented in §9, `docs/design.md §17` and
   `CHANGELOG.md`.
+- 0.3.1 is a **patch** security hardening superseding the staged-but-never-live
+  `0.3.0`: exports, classes, formatter bytes and valid layouts are unchanged;
+  the sanitizer and parse validation are stricter (strict attribute value
+  grammars, ID/ARIA/nesting rules, option validation, prototype-safe lookups,
+  eager panel/SVG validation and oversized pre-scan), documented in
+  `docs/design.md §18` and `CHANGELOG.md`.
 
 ## 5. Invariants
 
@@ -136,8 +143,8 @@ Status vocabulary: `proposed` → `specified` → `implemented` → `tested` →
 | `SURE-DOC-002` | The render path never reads the clock, host locale/`Intl`, `Math.random`, `fetch`, filesystem, environment or process state; with those stubbed to throw, it still renders. | determinism | architecture; stubbed-global tests | `tests/render.test.ts`, `tests/format.test.ts` — purity, `tests/layout.test.ts` — purity | tested |
 | `SURE-DOC-003` | Every value interpolated into a text node is HTML-escaped (`& < > " '`), so a value containing `<script>` cannot create an element; this covers text, table cells, header/footer zones, watermark, section title, signature, page/date text and figure title/desc/legend. | security | single `escapeHtml` at each text emission point | `tests/render.test.ts` — “resolves expressions … escaping every text value”; header/table/figure/watermark tests | tested |
 | `SURE-DOC-004` | Every dynamic value placed in an attribute or CSS declaration is escaped or validated for that context; no caller-supplied string can add an attribute, event handler or CSS declaration. **Current gap:** `figure.id` is interpolated into `id`/`aria-labelledby` unescaped, and `text.align` is interpolated into `style`. | security | context-specific encoding; allowlist for CSS values | `src/render.ts` (`renderFigure`, `textStyle`); gap pins in `tests/invariants.test.ts`; `OPEN-SURE-DOC-002` | specified |
-| `SURE-DOC-005` | Raw markup is possible only through one named, exported safe primitive, `sanitizeInlineSvg`: it parses a strict XML subset through an allowlist (`svg`, `g`, `path`, `rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon`, `text`, `title`, `desc` plus safe geometry/paint/transform/accessibility attributes), preserves `title`/`desc`/`role`/`aria-*` and deterministic output, and rejects scripts, event handlers, `foreignObject`/`iframe`/`object`/`embed`/nested documents, `<style>`/CSS `url()`/`@import`, `javascript:`/`data:` URLs, external `href`/`xlink:href`/`use`, DOCTYPE/ENTITY/PI, malformed XML, illegal control characters and input over 32 KiB / 512 elements / depth 32 with fail-closed `E_SVG`. | security | one audited function (`src/svg.ts`); allowlist parser, no regex stripping | `tests/svg.test.ts` — attack corpus and safe preservation; `tests/logo.test.ts`; `tests/invariants.test.ts` — SURE-DOC-005 | tested |
-| `SURE-DOC-006` | Emitted HTML references no network resource: no `<link>`, `@import`, external stylesheet/script/font, or non-inline image; any non-empty `image.src` (network, file, relative or data URL) fails closed with `E_ASYNC`, and inline `image.svg` through `sanitizeInlineSvg` is the only image path. | security | parse validation of `image.src` in `src/layout.ts`; sanitizer; source audit + output scan | `tests/logo.test.ts`; `tests/invariants.test.ts` — SURE-DOC-006; `tests/svg.test.ts` | tested |
+| `SURE-DOC-005` | Raw markup is possible only through one named, exported safe primitive, `sanitizeInlineSvg`: it parses a strict XML subset through an allowlist (`svg`, `g`, `path`, `rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon`, `text`, `title`, `desc` plus safe geometry/paint/transform/accessibility attributes and strict per-attribute value grammars), protects reference lookups against `Object.prototype` names, restricts `id` to referenced unique non-clobbering `<title>`/`<desc>` IDs and `aria-*` to five validated attributes, preserves safe `title`/`desc`/`role`/ARIA and deterministic output, validates options/`alt` as XML-clean, and rejects scripts, event handlers, `foreignObject`/`iframe`/`object`/`embed`/nested `<svg>`, `<style>`/CSS `url()`/`@import`/`var()`/`image-set()`, `javascript:`/`data:` URLs (including whitespace-obfuscated schemes), external `href`/`xlink:href`/`use`, out-of-allowlist paint/length/`viewBox`/keyword/`d`/`points`/`transform` values, DOCTYPE/ENTITY/PI, malformed XML, illegal control characters and input over 32 KiB / 512 elements / depth 32 with fail-closed `E_SVG` (rejected before trimming when longer than `maxBytes`). | security | one audited function (`src/svg.ts`); allowlist parser, no regex stripping; prototype-safe `Map`/own lookups | `tests/svg.test.ts` — attack corpus, prototype entities, IDs/ARIA/value grammars, options and safe preservation; `tests/logo.test.ts` — AST fallback/transparent monochrome; `tests/invariants.test.ts` — SURE-DOC-005 | tested |
+| `SURE-DOC-006` | Emitted HTML references no network resource: no `<link>`, `@import`, external stylesheet/script/font, or non-inline image; any non-empty `image.src` (network, file, relative or data URL) fails closed with `E_ASYNC` (including inside `panels` in standalone `parseLayout`), and inline `image.svg` validated eagerly by `parseLayout` and through `sanitizeInlineSvg` is the only image path. | security | parse validation of `image.src` and eager inline `image.svg` in `src/layout.ts` (bands and panels); sanitizer; source audit + output scan | `tests/logo.test.ts`; `tests/invariants.test.ts` — SURE-DOC-006; `tests/svg.test.ts`; `tests/layout.test.ts` — panels + eager SVG | tested |
 | `SURE-DOC-007` | The rendered document owns `@page` with the canonical point size and margins (`size: Wpt Hpt; margin: Tpt Rpt Bpt Lpt`); named/custom sizes normalise once to points and orientation swaps dimensions before serialisation. | compat | single `@page` builder; unit conversion at parse | `tests/render.test.ts` — `@page` test; `tests/layout.test.ts` — paper tests | tested |
 | `SURE-DOC-008` | Currency, number and date output is a pure function of the declared pattern and typed value: `¤` prints `$`, grouping/decimals come from the pattern, ISO date strings parse as wall-clock parts (a trailing `Z`/offset is accepted but not applied), a `Date` is read in UTC with an optional fixed offset, the default timezone is UTC, and host `TZ`/`Intl` cannot change the bytes. With `accounting: true`, negatives print in parentheses (`(1,234.56)`, `($1,234.56)`) while the default remains minus. | determinism | pattern formatters; no `Intl`; fixed-offset only | `tests/format.test.ts` — formatting, accounting and purity suites; `OPEN-SURE-DOC-017` | tested |
 | `SURE-DOC-009` | At default options a 40-row statement renders in under 250 ms and under 200 KB of HTML (A13); the benchmark reports the measurement and its host. **Current gap:** `scripts/bench.mjs` prints numbers but does not fail on a threshold. | resource | benchmark script; README budget | `scripts/bench.mjs`; `README.md` Performance; local run 2026-11-30: 0.064 ms median, 6 113 B; `OPEN-SURE-DOC-011` | implemented |
@@ -209,16 +216,20 @@ Two consumer-visible caveats are part of determinism, not exceptions to it:
 | `figure.id` → `id` and `aria-labelledby` | **raw interpolation** | gap (`004`) |
 | `text.align` → `style` | **raw interpolation** | gap (`004`) |
 | `style` geometry, font sizes, watermark angle/opacity | `isFiniteNumber` + numeric formatting | tested by construction |
-| `image.svg` | exported `sanitizeInlineSvg` allowlist parser/serializer | tested (`005`) |
+| `image.svg` | exported `sanitizeInlineSvg` allowlist parser/serializer with strict value/ID/ARIA grammars; eager `parseLayout` validation | tested (`005`) |
 | Everything else | fixed templates, fixed class strings | tested (`027`) |
 
 The text-node rule is positive and negative: a value of
 `<script>alert(1)</script>` renders as `&lt;script&gt;…` and the output contains
 no `<script>` (`tests/render.test.ts`). The `image.src` and `image.svg` rows are
-closed in 0.3.0: a non-empty `image.src` fails `E_ASYNC`, and unsafe or malformed
-inline SVG fails `E_SVG` through `sanitizeInlineSvg` (`tests/invariants.test.ts`,
-`tests/svg.test.ts`, `tests/logo.test.ts`). The context rule is still **not**
-met for the two rows marked gap. Reproduced on 2026-11-30 (and still pinned):
+closed in 0.3.0 and hardened in 0.3.1: a non-empty `image.src` (in bands or
+panels) fails `E_ASYNC`, and unsafe or malformed inline SVG fails `E_SVG`
+through `sanitizeInlineSvg` and eager `parseLayout` validation
+(`tests/invariants.test.ts`, `tests/svg.test.ts`, `tests/logo.test.ts`,
+`tests/layout.test.ts`); 0.3.1 also closes prototype entity lookup, strict
+attribute value grammars, ID/ARIA/nesting, options/`alt` and oversized
+pre-scan findings. The context rule is still **not** met for the two rows marked
+gap. Reproduced on 2026-11-30 (and still pinned):
 
 - `figure.id = 'x" onload="alert(1)'` emitted `aria-labelledby="x"
   onload="alert(1)-title …"` — an injected event handler.
@@ -238,9 +249,10 @@ hosts must treat `id` and `align` as trusted design fields, not user input.
   the host loading sure-ui CSS; a host that omits it gets unstyled but still
   structurally correct HTML. That is a consumer assumption, not a package
   guarantee.
-- “No external resources” is true in 0.3.0: emitted HTML has no stylesheet,
+- “No external resources” is true in 0.3.1: emitted HTML has no stylesheet,
   script, font, `<img>`, `<link>` or `@import` reference; non-empty `image.src`
-  fails `E_ASYNC`, and inline SVG is sanitised through the allowlist primitive.
+  fails `E_ASYNC` in bands and panels, and inline SVG is sanitised eagerly and
+  through the allowlist primitive.
   The SVG `xmlns` namespace string is an inert XML identifier, never fetched.
   A host still loads sure-ui CSS at the product edge outside the document.
 - Browser/PDF acceptance rows (A12 page size, A19 medias, A21 identical PDF
@@ -317,8 +329,9 @@ component fixture through `renderDocument` is `OPEN-SURE-DOC-013`.
 - **Memory:** output is one string per sheet plus the joined document; no
   streaming. Memory is proportional to emitted markup, which is proportional to
   input text and row count. The package imposes no input-size ceiling except
-  inline SVG (32 KiB, 512 elements, depth 32); the host must bound rows, cell
-  text and element count. There are no open handles.
+  inline SVG (32 KiB, 512 elements, depth 32; longer inputs rejected before
+  trimming and UTF-8 length computed once); the host must bound rows, cell text
+  and element count. There are no open handles.
 - **Output size:** no hard cap. A13's 200 KB is a budget for a 40-row statement,
   not a general limit.
 - **Determinism bounds:** see §5.1. Declared `columns` is the stable ordering
@@ -351,9 +364,9 @@ component fixture through `renderDocument` is `OPEN-SURE-DOC-013`.
 | `mode: "flow"` without tables, or a legacy `sections` array | rendered as a fixed layout / empty sheet | **gap** (`SURE-DOC-012`/`020`) |
 | Guard evaluates false or non-boolean | `E_GUARD` before any sheet is emitted | fail closed (`SURE-DOC-015`, A5) |
 | Unknown layout field | silently ignored | **gap** (`SURE-DOC-020`) |
-| Non-empty `image.src` (network, file, relative or data URL) | `E_ASYNC` before output | fail closed (`SURE-DOC-006`) |
-| SVG outside the allowlist, malformed, DTD/ENTITY/PI, illegal control characters, or over 32 KiB / 512 elements / depth 32 | `E_SVG` before output | fail closed (`SURE-DOC-005`) |
-| Missing, empty or effectively empty `<svg/>` logo with wordmark fallback | wordmark using `wordmark`/`alt` (or empty span) | documented behaviour (`catalog.md §3`) |
+| Non-empty `image.src` (network, file, relative or data URL), including in `panels` | `E_ASYNC` before output | fail closed (`SURE-DOC-006`) |
+| SVG outside the allowlist, malformed, nested `<svg>`, DTD/ENTITY/PI, bad attribute value/ID/ARIA, invalid options/`alt`, illegal control characters, or over 32 KiB / 512 elements / depth 32 | `E_SVG` before output (eager in `parseLayout` for non-empty `image.svg`) | fail closed (`SURE-DOC-005`) |
+| Missing, empty or effectively empty logo (no shape primitive and no non-whitespace `<text>`) with wordmark fallback | wordmark using `wordmark`/`alt` (or empty span) | documented behaviour (`catalog.md §3`) |
 | Fixed table total height > body | overflows the sheet; no error, no continuation | **gap** (`SURE-DOC-014`) |
 | Catalogued code with no path (`E_TOC`, `E_FIXTURE`, …) | unreachable | **gap** (`SURE-DOC-019`) |
 | A parameter is `null` under an `ifpresent` guard | blank value, document prints | documented behaviour |
@@ -373,7 +386,9 @@ deviations, not sanctioned degradation; each has an OPEN item.
   decides where they go. Freeze-on-paper is the host's `capturedAt` +
   content-hash responsibility; this package does not compute a capture hash.
 - **Injection:** output is HTML. Text nodes are escaped; `image.svg` passes the
-  allowlist `sanitizeInlineSvg` boundary and non-empty `image.src` is rejected
+  allowlist `sanitizeInlineSvg` boundary (strict per-attribute values, ID/ARIA
+  restrictions, nested-`<svg>` rejection, options validation and prototype-safe
+  entity lookup) and non-empty `image.src` is rejected in bands and panels
   (`SURE-DOC-005`/`006`). The remaining context gap `SURE-DOC-004` means
   `figure.id` and `text.align` must still be trusted design data; do not accept
   them from end users without host validation.
@@ -397,6 +412,12 @@ deviations, not sanctioned degradation; each has an OPEN item.
   (non-empty `src` now raises `E_ASYNC`); replace non-allowlisted SVG markup
   with allowlisted primitives (now raises `E_SVG`); `E_SVG` is an additive error
   code and `sanitizeInlineSvg` is an additive root export.
+- **0.3.1 hardening:** supersedes the staged-but-never-approved 0.3.0; exports,
+  classes and valid output are unchanged. SVG inputs must now use allowlisted
+  attribute values, IDs only on `<title>`/`<desc>` referenced by same-SVG ARIA
+  references, five safe `aria-*` attributes, no nested `<svg>`, plain options
+  and XML-clean `alt`; `parseLayout` validates panels and non-empty `image.svg`
+  eagerly. See `docs/design.md §18`.
 - **Compatibility surface:** exports, element/sheet fields, expression grammar,
   formatter patterns, emitted `sure-*` classes, `DocumentError.code` and the
   `ERROR_CODES` set.
@@ -407,7 +428,8 @@ deviations, not sanctioned degradation; each has an OPEN item.
   removal. There is no runtime deprecation warning mechanism.
 - **Layout schema:** no version field today (`OPEN-SURE-DOC-005`). Until one
   exists, the package version is the only signal; a host pinning 0.2.x must
-  re-run its fixtures on every upgrade (0.3.0 rejects `image.src` and unsafe SVG).
+  re-run its fixtures on every upgrade (0.3.x rejects `image.src` and unsafe
+  SVG; 0.3.1 adds strict SVG value/ID/ARIA validation).
 - **Migration already owed:** `examples/flow-rows-40.json` and
   `examples/fixed-record.json` still use `kind: "field"`, `P:`/`F:` expressions,
   `sections[]` and `data.record`. The current renderer would reject or ignore
@@ -421,10 +443,10 @@ deviations, not sanctioned degradation; each has an OPEN item.
 
 | Layer | Required for `hardened` | Current evidence |
 |---|---|---|
-| Unit | yes | 182 Vitest tests across layout, format, render, logo/SVG, generator, gates, invariants, flow tables and guards |
+| Unit | yes | 210 Vitest tests across layout, format, render, logo/SVG, generator, gates, invariants, flow tables and guards |
 | Determinism | yes | byte-identical render; stubbed clock/Intl/fetch/random |
 | Escaping — text nodes | yes | positive and negative (`<script>` escaped) |
-| Escaping — attributes/CSS/raw SVG | yes | `image.src`/`image.svg` closed with passing `E_ASYNC`/`E_SVG` and attack corpus (`tests/svg.test.ts`, `tests/logo.test.ts`, `tests/invariants.test.ts`); `figure.id`/`text.align` gap pins (`it.fails`) remain (`004`) |
+| Escaping — attributes/CSS/raw SVG | yes | `image.src`/`image.svg` closed with passing `E_ASYNC`/`E_SVG`; 0.3.1 adds prototype entities, strict paint/length/keyword/path/transform values, ID/ARIA/nested-svg/options/alt, AST fallback, transparent monochrome, eager panel/SVG and oversized pre-scan tests (`tests/svg.test.ts`, `tests/logo.test.ts`, `tests/layout.test.ts`, `tests/invariants.test.ts`); `figure.id`/`text.align` gap pins (`it.fails`) remain (`004`) |
 | Expression grammar / no `eval` | yes | grammar tests; source audit (no static gate) |
 | Diagnostics | yes | bidirectional sync; **reachability not tested** |
 | Pagination — fixed | yes | panel siblings, page numbers, row fit |
@@ -433,13 +455,13 @@ deviations, not sanctioned degradation; each has an OPEN item.
 | Accessibility | yes | figure `<title>/<desc>`; **table `scope` absent** |
 | Performance | yes | `tests/flow.test.ts` 5-run median `< 10 ms`; `npm run bench` threshold gate |
 | Browser/PDF (A12/A19/A21/A31/A33) | yes for print-fidelity claims | **consumer suite only, not here** |
-| Adversarial/negative | yes | 44 SVG allowlist/attack-corpus tests, logo malicious-input tests, injection casts and remaining gap pins |
+| Adversarial/negative | yes | 65 SVG allowlist/attack-corpus tests (prototype entities, IDs, ARIA, strict values, nested svg, options), logo malicious-input/fallback/monochrome tests, panel/eager-SVG tests, injection casts and remaining gap pins |
 | Property/fuzz | recommended | none |
 
 Commands run for this spec (local, 2026-12-16):
 
 ```text
-npm run verify     # PASS: lint, build, 182 tests, errors, typography, docs, examples, exports
+npm run verify     # PASS: lint, build, 210 tests, errors, typography, docs, examples, exports
 npm run security:check  # equivalent: node scripts/security-check.mjs
 npm run bench      # PASS: 100-row Trial Balance 5-run median 0.783 ms (< 10 ms)
 grep -rnE "\beval\b|new Function|Function\(" src        # 0 hits
@@ -476,4 +498,5 @@ threshold) are exactly why.
 |---|---|---|
 | 2026-11-30 | Initial invariant spec. Separated fixed-mode facts from flow/TOC/print-fidelity intentions; recorded context-escaping, external-resource, flow-pagination, table-continuation, schema-version, catalogue-reachability and Phase D gaps. Added `tests/invariants.test.ts` gap pins: no runtime behaviour changed. | 0.1.0 |
 | 2026-12-15 | Added flow table pagination, carry bands, accounting negatives and closed-grammar `E_GUARD` guards (`WO-2.4`). Updated contracts, invariants 008/012/013/014/015/019/020, failure table, test plan and evidence snapshot. | 0.2.0 |
-| 2026-12-16 | Security hardening: exported allowlist inline-SVG sanitizer `sanitizeInlineSvg` with `E_SVG` and bounds (closes `SURE-DOC-005`/`OPEN-SURE-DOC-003`); inline-only image policy rejecting non-empty `image.src` with `E_ASYNC` (closes `SURE-DOC-006`/`OPEN-SURE-DOC-004`); complete `document-logo` semantics with monochrome currentColor and wordmark fallback; tests raised to 182. | 0.3.0 |
+| 2026-12-16 | Security hardening: exported allowlist inline-SVG sanitizer `sanitizeInlineSvg` with `E_SVG` and bounds (closes `SURE-DOC-005`/`OPEN-SURE-DOC-003`); inline-only image policy rejecting non-empty `image.src` with `E_ASYNC` (closes `SURE-DOC-006`/`OPEN-SURE-DOC-004`); complete `document-logo` semantics with monochrome currentColor and wordmark fallback; tests raised to 182. Staged on npm but superseded before approval. | 0.3.0 |
+| 2026-12-16 | Security review hardening superseding staged 0.3.0: prototype-safe entity/paper lookups; strict SVG attribute value allowlists; ID/ARIA/nested-svg rules; plain options and XML-clean `alt` validation; no alt injection on hidden/presentational roots; AST-aware wordmark fallback; trimmed transparent/none monochrome preservation; eager panel and `image.svg` validation in `parseLayout`; oversized pre-trim pre-scan; tests raised to 210. | 0.3.1 |

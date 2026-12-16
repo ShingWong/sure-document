@@ -139,11 +139,14 @@ do.
   `@shing.wong/sure-ui`'s `SURE_TYPOGRAPHY` export. Layouts evaluate identically
   regardless of host clock, locale, OS font lookup or network state.
 - **Safe inline SVG + inline-only images:** `image.svg` passes the exported
-  allowlist sanitizer `sanitizeInlineSvg` (safe vector primitives, accessibility
-  preserved, bounded 32 KiB / 512 elements / depth 32; unsafe markup fails
-  `E_SVG`); non-empty `image.src` fails `E_ASYNC`, so emitted HTML references no
-  network resource. `document-logo` supports `maxHeight`, monochrome
-  `currentColor` and wordmark fallback for missing/empty logos.
+  allowlist sanitizer `sanitizeInlineSvg` (safe vector primitives, strict
+  per-attribute paint/length/geometry value grammars, restricted ARIA and
+  title/desc IDs, accessibility preserved, bounded 32 KiB / 512 elements /
+  depth 32; unsafe markup, nested `<svg>` and invalid options fail `E_SVG`);
+  non-empty `image.src` fails `E_ASYNC`, so emitted HTML references no network
+  resource. `document-logo` supports `maxHeight`, monochrome `currentColor`
+  (preserving `none`/`transparent`) and wordmark fallback for missing, empty or
+  shape-less logos.
 - **Fail-closed diagnostics:** malformed geometry, unknown paper, scope errors,
   unsafe SVG, external image URLs and guard failures carry stable codes with
   actionable hints.
@@ -173,7 +176,7 @@ do.
 | `@shing.wong/sure-store` | `^0.4.1` | Public component definitions (`sure-store/components/`) with synthetic goldens |
 | `@shing.wong/sure-factor` | `^0.6.2` | Catalog schema compiler: field metadata, print bindings, guard validation |
 | `@shing.wong/sure-ui` | `^0.3.7` | Theme tokens and `SURE_TYPOGRAPHY`, mapping `--sure-font-*` to physical point metrics |
-| **`@shing.wong/sure-document`** | `0.3.0` | Pure layout projection, expressions, flow-table pagination, guards, safe inline SVG and print emission |
+| **`@shing.wong/sure-document`** | `0.3.1` | Pure layout projection, expressions, flow-table pagination, guards, safe inline SVG and print emission |
 
 ---
 
@@ -183,15 +186,18 @@ do.
 npm install @shing.wong/sure-document
 ```
 
-The current release is `0.3.0`. Include sure-ui's compiled CSS in the host
+The current release is `0.3.1`, the security-hardened supersession of the
+staged-but-never-approved `0.3.0`. Include sure-ui's compiled CSS in the host
 (for example via `compose()` from `@shing.wong/sure-ui@0.3.7`) so the emitted
 `.sure-document__*` classes are painted. Flow-mode `table` pagination and
-accounting negatives shipped in 0.2.0; 0.3.0 adds the allowlist inline-SVG
+accounting negatives shipped in 0.2.0; 0.3.0 added the allowlist inline-SVG
 sanitizer (`sanitizeInlineSvg`), inline-only image policy (non-empty `image.src`
-fails `E_ASYNC`), and complete `document-logo` semantics with monochrome
-`currentColor` and wordmark fallback; see [docs/catalog.md](docs/catalog.md) and
-[docs/INVARIANTS.md](docs/INVARIANTS.md). The table of contents and full section
-flow remain on the roadmap; see [docs/plan.md](docs/plan.md).
+fails `E_ASYNC`), and complete `document-logo` semantics; 0.3.1 hardens SVG
+attribute/ID/ARIA validation, option validation, eager panel/SVG parsing,
+wordmark fallback and the oversized-input pre-scan. See
+[docs/catalog.md](docs/catalog.md) and [docs/INVARIANTS.md](docs/INVARIANTS.md).
+The table of contents and full section flow remain on the roadmap; see
+[docs/plan.md](docs/plan.md).
 
 ---
 
