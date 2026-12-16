@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 /**
  * The stable error-code catalog — data only, no renderer.
  *
@@ -24,6 +25,7 @@ export const ERROR_CODES = [
   'E_BLEED',
   'E_IMPOSITION',
   'E_SCALE',
+  'E_SVG',
   'E_ASYNC',
   'ECONFIRM',
   'EINTERACTIVE',

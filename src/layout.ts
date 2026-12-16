@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 /**
  * The element/sheet model — pure data, no renderer, no I/O.
  *
@@ -126,14 +127,36 @@ export interface RectElement extends ElementGeometry {
   id?: string
 }
 
+/** Wordmark fallback text and optional print styling. */
+export interface WordmarkOptions {
+  text?: string
+  size?: number
+  bold?: boolean
+  italic?: boolean
+}
+
+export type WordmarkFallback = string | WordmarkOptions
+
 export interface ImageElement extends ElementGeometry {
   kind: 'image'
   id?: string
-  src?: string
+  /** Inline SVG markup; the supported vector-logo path, sanitized by `sanitizeInlineSvg`. */
   svg?: string
+  /**
+   * Unsupported. A non-empty `src` is rejected with `E_ASYNC`; the renderer
+   * never fetches network, file or data URLs. Use `svg` instead.
+   */
+  src?: string
+  /** Accessible name for the image; applied as aria-label/role="img" when not authored. */
   alt?: string
+  /** Maximum rendered height in points (sets --sure-graphic-max-height). */
   maxHeight?: number
+  /** Print in currentColor; rewrites explicit SVG paint values to currentColor. */
   monochrome?: boolean
+  /** Missing/empty SVG fallback mode; the only and default mode is `wordmark`. */
+  fallback?: 'wordmark'
+  /** Wordmark text (or style) used by the fallback; defaults to `alt`. */
+  wordmark?: WordmarkFallback
 }
 
 export interface TableColumn {
@@ -440,6 +463,55 @@ function validateSheetExtras(raw: Record<string, unknown>): void {
   }
 }
 
+function validateImageElement(raw: Record<string, unknown>, path: string): void {
+  if (raw.src !== undefined) {
+    if (typeof raw.src !== 'string') {
+      fail('E_LAYOUT', `${path}.src must be a string`, 'omit src and pass inline SVG in image.svg.', { path, src: raw.src })
+    }
+    if (raw.src.trim().length > 0) {
+      fail(
+        'E_ASYNC',
+        'image.src is not supported: inline SVG only',
+        'pass inline SVG markup in image.svg; the renderer never fetches network, file or data URLs.',
+        { path, src: raw.src },
+      )
+    }
+  }
+  if (raw.svg !== undefined && typeof raw.svg !== 'string') {
+    fail('E_LAYOUT', `${path}.svg must be a string`, 'pass inline SVG markup.', { path, svg: raw.svg })
+  }
+  if (raw.alt !== undefined && typeof raw.alt !== 'string') {
+    fail('E_LAYOUT', `${path}.alt must be a string`, 'supply the accessible text for the image.', { path, alt: raw.alt })
+  }
+  if (raw.monochrome !== undefined && typeof raw.monochrome !== 'boolean') {
+    fail('E_LAYOUT', `${path}.monochrome must be a boolean`, 'set true for the currentColor print variant.', { path, monochrome: raw.monochrome })
+  }
+  if (raw.maxHeight !== undefined && (!isFiniteNumber(raw.maxHeight) || raw.maxHeight <= 0)) {
+    fail('E_LAYOUT', `${path}.maxHeight must be a finite number > 0`, 'maxHeight is measured in points.', { path, maxHeight: raw.maxHeight })
+  }
+  if (raw.fallback !== undefined && raw.fallback !== 'wordmark') {
+    fail('E_LAYOUT', `${path}.fallback must be "wordmark"`, 'missing or empty logos fall back to the wordmark.', { path, fallback: raw.fallback })
+  }
+  if (raw.wordmark !== undefined) {
+    if (typeof raw.wordmark === 'string') return
+    if (!isRecord(raw.wordmark)) {
+      fail('E_LAYOUT', `${path}.wordmark must be a string or {text, size?, bold?, italic?}`, 'supply the wordmark fallback text.', { path, wordmark: raw.wordmark })
+    }
+    const wordmark = raw.wordmark
+    if (wordmark.text !== undefined && typeof wordmark.text !== 'string') {
+      fail('E_LAYOUT', `${path}.wordmark.text must be a string`, 'supply the wordmark fallback text.', { path, text: wordmark.text })
+    }
+    if (wordmark.size !== undefined && (!isFiniteNumber(wordmark.size) || wordmark.size <= 0)) {
+      fail('E_LAYOUT', `${path}.wordmark.size must be a finite number > 0`, 'wordmark size is measured in points.', { path, size: wordmark.size })
+    }
+    for (const key of ['bold', 'italic'] as const) {
+      if (wordmark[key] !== undefined && typeof wordmark[key] !== 'boolean') {
+        fail('E_LAYOUT', `${path}.wordmark.${key} must be a boolean`, 'set true or false.', { path, key, value: wordmark[key] })
+      }
+    }
+  }
+}
+
 function normalizeElement(raw: unknown, path: string, mode: LayoutMode): Element {
   if (!isRecord(raw)) {
     fail('E_LAYOUT', `${path}: element must be an object`, 'every element needs at least a kind.', { path, value: raw })
@@ -477,6 +549,7 @@ function normalizeElement(raw: unknown, path: string, mode: LayoutMode): Element
       }
     }
   }
+  if (kind === 'image') validateImageElement(raw, path)
 
   return { ...raw, ...geometry } as unknown as Element
 }

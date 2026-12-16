@@ -1,7 +1,7 @@
 {
   "name": "@shing.wong/sure-document",
-  "version": "0.2.2",
-  "description": "Layout + rows to print-ready HTML \u2014 deterministic, dependency-free documents for the sure stack.",
+  "version": "0.3.0",
+  "description": "Layout + rows to print-ready HTML — deterministic, dependency-free documents for the sure stack.",
   "license": "MIT",
   "author": "ShingWong",
   "type": "module",
@@ -36,6 +36,7 @@
     "typography:generate": "node scripts/generate-typography.mjs",
     "check:typography": "node scripts/check-typography.mjs",
     "check:exports": "node scripts/check-exports.mjs",
+    "security:check": "node scripts/security-check.mjs",
     "check:errors": "node scripts/check-errors.mjs",
     "check:docs": "node scripts/check-docs.mjs",
     "check:examples": "node scripts/check-examples.mjs",

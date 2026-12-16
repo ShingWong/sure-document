@@ -1,4 +1,47 @@
+<!-- SPDX-License-Identifier: MIT -->
 # Changelog
+
+## [0.3.0] - 2026-12-16
+
+### Security hardening — safe inline SVG and inline-only images
+
+- **Allowlist inline-SVG sanitizer (`SURE-DOC-005`).** Replaced the private
+  denylist `sanitizeSvg` with one audited, exported primitive
+  `sanitizeInlineSvg(svg, { alt?, monochrome? })` plus `SVG_LIMITS`. It parses a
+  strict XML subset, allows only `svg`, `g`, `path`, `rect`, `circle`, `ellipse`,
+  `line`, `polyline`, `polygon`, `text`, `title`, `desc` and allowlisted
+  geometry/paint/transform/accessibility attributes, preserves `title`/`desc`/
+  `role`/`aria-*`, and deterministically re-serialises. Scripts, event handlers,
+  `foreignObject`/`iframe`/`object`/`embed`/nested documents, `<style>`/CSS
+  `url()`/`@import`, `javascript:`/`data:` URLs, external `href`/`xlink:href`/
+  `<use>`, DOCTYPE/ENTITY/PI, malformed XML, illegal control characters and
+  input over 32 KiB / 512 elements / depth 32 fail closed with the additive
+  stable error code `E_SVG`.
+- **Inline-only image policy (`SURE-DOC-006`).** Any non-empty `image.src`
+  (network, file, relative or data URL) now fails with `E_ASYNC`; inline
+  `image.svg` is the only image path. Emitted HTML contains no `<img>`, `<link>`,
+  `<script>`, `@import`, external stylesheet, font or image reference.
+- **Complete `document-logo` semantics.** `image` now supports `maxHeight`
+  (points → `--sure-graphic-max-height`), `monochrome` (currentColor paint,
+  including rewriting explicit SVG `fill`/`stroke`/`color` except `none`),
+  intrinsic aspect preservation, accessible `alt` (`role="img"`/`aria-label`
+  when not authored), and missing/empty/effectively empty SVG falls back to a
+  wordmark (`wordmark` string or `{text, size?, bold?, italic?}`, defaulting to
+  `alt`) rather than a broken box. Added typed `WordmarkOptions`/
+  `WordmarkFallback` and an `E_SVG` catalog entry; `E_ASYNC` now has a raise
+  site.
+- **Tests/fixtures.** Added `tests/svg.test.ts` (safe-preservation and 40+
+  attack-corpus cases), `tests/logo.test.ts`, `fixtures/logo-golden.json`, and
+  converted the `SURE-DOC-005`/`SURE-DOC-006` `it.fails` pins to passing tests.
+
+### Compatibility and migration
+
+- Minor bump before 1.0 because previously accepted layouts are now rejected:
+  move any `image.src` asset to inline `image.svg` (non-empty `src` raises
+  `E_ASYNC`), and replace non-allowlisted SVG markup with allowlisted primitives
+  (now raises `E_SVG`). `sanitizeInlineSvg`, `SVG_LIMITS`, the wordmark fallback
+  fields and `E_SVG` are additive; fixed-mode geometry, sure-ui classes and
+  formatter output are unchanged. Zero runtime dependencies.
 
 ## [0.2.2] - 2026-12-15
 

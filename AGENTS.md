@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: MIT -->
 # sure-document — Agent Development Guide
 
 **MIT** — see [LICENSE](LICENSE). No per-file license header is required
@@ -199,8 +200,8 @@ and sure-ui publish, so `check:exports` is the same script pattern:
 
 | Subpath | Symbol | Purpose |
 |---|---|---|
-| `.` | `renderDocument`, `renderPanel`, `evaluateGuard` | layout + data → HTML; closed-grammar guard evaluation |
-| `./layout` | `Layout`, `Band`, `Element`, `TableColumn`, `TableCarryForward` | the element model, including flow-table geometry and carry bands |
+| `.` | `renderDocument`, `renderPanel`, `evaluateGuard`, `sanitizeInlineSvg`, `SVG_LIMITS` | layout + data → HTML; closed-grammar guard evaluation; allowlist inline-SVG sanitizer |
+| `./layout` | `Layout`, `Band`, `Element`, `ImageElement`, `WordmarkOptions`, `WordmarkFallback`, `TableColumn`, `TableCarryForward` | the element model, including flow-table geometry, carry bands and logo fallback options |
 | `./format` | `evaluate`, `formatCurrency`, `formatNumber`, `formatDate` | expressions and the formatters the designs declare (including `{accounting: true}`) |
 
 A **generated** report module follows sure-factor's client-target precedent
@@ -218,6 +219,9 @@ A **generated** report module follows sure-factor's client-target precedent
 - **No dynamic code execution.** Expression parsing is the closed vocabulary in
   `design §5`, implemented as a micro-parser — never `eval()`, `new Function()`
   or a third-party AST engine.
+- **Inline SVG only through `sanitizeInlineSvg`.** Raw SVG is validated by the
+  allowlist XML parser in `src/svg.ts` (fail closed `E_SVG`); `image.src` is
+  rejected with `E_ASYNC` — never emit a network, file or data URL.
 - **Explicit inputs only.** Formatters take the declared format and typed values;
   they never read the host clock or locale, and no caller-supplied locale may
   change the paper (A2, A9, A17; `design §6`, `§10`).

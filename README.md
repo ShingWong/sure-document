@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: MIT -->
 # sure-document
 
 Print-ready, multi-sheet document layout engine for the sure stack. Feed it a
@@ -35,13 +36,13 @@ document printing as an expensive simulation of a browser viewport.
 
 | Dimension | Enterprise simulation (Jasper / headless Chrome) | The sure stack (`sure-document`) |
 |---|---|---|
-| **Engine footprint** | JVM classpaths, Chromium binaries | **~228 KB built dist**, zero runtime dependencies, no browser process |
+| **Engine footprint** | JVM classpaths, Chromium binaries | **~317 KB built dist**, zero runtime dependencies, no browser process |
 | **Execution model** | Cold starts, DOM cascades, reflow | Pure arithmetic: width − margins − gutter − furniture; sub-millisecond medians in the bundled benchmark |
 | **Memory model** | A browser worker per render | No browser engine to allocate for; the renderer is a pure function |
 | **Scoping & logic** | Embedded runtimes (Groovy, V8 JS) | **Closed grammar**: five aggregates + `ifpresent`, explicit `@`/`.` sigils, no ambient evaluation |
 | **Verification gate** | Visual proofreading, screenshot diffs | Stable error codes, declared guards and fixture facts |
 
-The built `dist/` is currently ~228 KB. See [Performance](#performance) for
+The built `dist/` is currently ~317 KB. See [Performance](#performance) for
 measured render times and how to reproduce them.
 
 ---
@@ -137,8 +138,15 @@ do.
 - **Deterministic measurement oracle:** point tables derived from
   `@shing.wong/sure-ui`'s `SURE_TYPOGRAPHY` export. Layouts evaluate identically
   regardless of host clock, locale, OS font lookup or network state.
-- **Fail-closed diagnostics:** malformed geometry, unknown paper, scope errors
-  and guard failures carry stable codes with actionable hints.
+- **Safe inline SVG + inline-only images:** `image.svg` passes the exported
+  allowlist sanitizer `sanitizeInlineSvg` (safe vector primitives, accessibility
+  preserved, bounded 32 KiB / 512 elements / depth 32; unsafe markup fails
+  `E_SVG`); non-empty `image.src` fails `E_ASYNC`, so emitted HTML references no
+  network resource. `document-logo` supports `maxHeight`, monochrome
+  `currentColor` and wordmark fallback for missing/empty logos.
+- **Fail-closed diagnostics:** malformed geometry, unknown paper, scope errors,
+  unsafe SVG, external image URLs and guard failures carry stable codes with
+  actionable hints.
 - **Machine-native envelopes:** errors are emitted as structured envelopes and
   as journal events, so a supervising agent can diagnose a failed command it
   never ran.
@@ -165,7 +173,7 @@ do.
 | `@shing.wong/sure-store` | `^0.4.1` | Public component definitions (`sure-store/components/`) with synthetic goldens |
 | `@shing.wong/sure-factor` | `^0.6.2` | Catalog schema compiler: field metadata, print bindings, guard validation |
 | `@shing.wong/sure-ui` | `^0.3.7` | Theme tokens and `SURE_TYPOGRAPHY`, mapping `--sure-font-*` to physical point metrics |
-| **`@shing.wong/sure-document`** | `0.2.2` | Pure layout projection, expressions, flow-table pagination, guards and print emission |
+| **`@shing.wong/sure-document`** | `0.3.0` | Pure layout projection, expressions, flow-table pagination, guards, safe inline SVG and print emission |
 
 ---
 
@@ -175,10 +183,14 @@ do.
 npm install @shing.wong/sure-document
 ```
 
-The current release is `0.2.2`. Include sure-ui's compiled CSS in the host
+The current release is `0.3.0`. Include sure-ui's compiled CSS in the host
 (for example via `compose()` from `@shing.wong/sure-ui@0.3.7`) so the emitted
 `.sure-document__*` classes are painted. Flow-mode `table` pagination and
-accounting negatives shipped in 0.2.0; the table of contents and full section
+accounting negatives shipped in 0.2.0; 0.3.0 adds the allowlist inline-SVG
+sanitizer (`sanitizeInlineSvg`), inline-only image policy (non-empty `image.src`
+fails `E_ASYNC`), and complete `document-logo` semantics with monochrome
+`currentColor` and wordmark fallback; see [docs/catalog.md](docs/catalog.md) and
+[docs/INVARIANTS.md](docs/INVARIANTS.md). The table of contents and full section
 flow remain on the roadmap; see [docs/plan.md](docs/plan.md).
 
 ---

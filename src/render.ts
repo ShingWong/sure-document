@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 /**
  * Phase 4 — the fixed-mode renderer.
  *
@@ -25,6 +26,7 @@ import {
   type TextElement,
   type TableElement,
   type TableCarryForward,
+  type ImageElement,
 } from './layout.js'
 import {
   evaluate,
@@ -38,6 +40,7 @@ import {
 import { fail, DocumentError, type ErrorCode } from './errors.js'
 import { evaluateGuard } from './guard.js'
 import { planFlowTable, type FlowTableSlice } from './flow.js'
+import { sanitizeInlineSvg } from './svg.js'
 
 // ---------------------------------------------------------------------------
 // Public input/output shapes
@@ -130,12 +133,36 @@ function escapeHtml(value: string): string {
   return out
 }
 
-/** Inline SVG is design data, but never a script or a javascript: URL. */
-function sanitizeSvg(svg: string): string {
-  return svg
-    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '')
-    .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
-    .replace(/javascript:/gi, '')
+function isEffectivelyEmptySvg(svg: string): boolean {
+  return /^<svg\b[^>]*\/>$/.test(svg)
+}
+
+function renderWordmark(element: ImageElement): string {
+  const raw = element as unknown as Record<string, unknown>
+  const wordmark = raw.wordmark
+  let text = ''
+  let size: number | undefined
+  let bold = false
+  let italic = false
+  if (typeof wordmark === 'string') {
+    text = wordmark
+  } else if (isRecord(wordmark)) {
+    if (typeof wordmark.text === 'string') text = wordmark.text
+    if (isFiniteNumber(wordmark.size)) size = wordmark.size
+    bold = wordmark.bold === true
+    italic = wordmark.italic === true
+  }
+  if (text.length === 0 && typeof element.alt === 'string') text = element.alt
+  let wordmarkStyle = ''
+  if (size !== undefined) wordmarkStyle += `font-size:${pt(size)};`
+  if (bold) wordmarkStyle += 'font-weight:bold;'
+  if (italic) wordmarkStyle += 'font-style:italic;'
+  const styleAttr = wordmarkStyle.length > 0 ? ` style="${wordmarkStyle}"` : ''
+  const label = typeof element.alt === 'string' && element.alt.length > 0 ? element.alt : text
+  const accessibility = label.length > 0
+    ? ` role="img" aria-label="${escapeHtml(label)}"`
+    : ''
+  return `<span${accessibility}${styleAttr}>${escapeHtml(text)}</span>`
 }
 
 /**
@@ -850,13 +877,19 @@ function renderBodyElement(
     case 'rect':
       return `<div style="${style}border:1px solid currentColor;"></div>`
     case 'image': {
-      const monochrome = element.monochrome ? ' sure-document__graphic--monochrome' : ''
+      const monochrome = element.monochrome === true ? ' sure-document__graphic--monochrome' : ''
       const maxHeight = isFiniteNumber(element.maxHeight) ? `--sure-graphic-max-height:${pt(element.maxHeight)};` : ''
-      const inner = typeof element.svg === 'string'
-        ? sanitizeSvg(element.svg)
-        : typeof element.src === 'string'
-          ? `<img src="${escapeHtml(element.src)}" alt="${escapeHtml(element.alt ?? '')}">`
-          : `<span>${escapeHtml(element.alt ?? '')}</span>`
+      let inner: string
+      const rawSvg = typeof element.svg === 'string' ? element.svg : ''
+      if (rawSvg.trim().length > 0) {
+        const sanitized = sanitizeInlineSvg(rawSvg, {
+          alt: element.alt,
+          monochrome: element.monochrome === true,
+        })
+        inner = isEffectivelyEmptySvg(sanitized) ? renderWordmark(element) : sanitized
+      } else {
+        inner = renderWordmark(element)
+      }
       return `<div class="sure-document__graphic${monochrome}" style="${style}${maxHeight}">${inner}</div>`
     }
     case 'table':

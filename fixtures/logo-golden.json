@@ -1,0 +1,37 @@
+{
+  "synthetic": true,
+  "seed": 20261119,
+  "description": "Golden inline SVG logo for document-logo placement, monochrome, accessibility and wordmark fallback.",
+  "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 120 40\" role=\"img\"><title>Example Holdings mark</title><desc>Two geometric bars.</desc><g><rect x=\"0\" y=\"4\" width=\"16\" height=\"32\" fill=\"#112233\"/><path d=\"M24 36 L36 4 L48 36 Z\" fill=\"#445566\" stroke=\"#112233\"/></g></svg>",
+  "alt": "Example Holdings logo",
+  "wordmark": {
+    "text": "Example Holdings",
+    "size": 14,
+    "bold": true
+  },
+  "expected": {
+    "classes": [
+      "sure-document__graphic",
+      "sure-document__graphic--monochrome"
+    ],
+    "contains": [
+      "left:36pt;top:36pt;width:120pt;height:60pt",
+      "--sure-graphic-max-height:40pt",
+      "viewBox=\"0 0 120 40\"",
+      "role=\"img\"",
+      "aria-label=\"Example Holdings logo\"",
+      "color=\"currentColor\"",
+      "fill=\"currentColor\"",
+      "stroke=\"currentColor\""
+    ],
+    "forbids": [
+      "#112233",
+      "#445566",
+      "<img",
+      "https://",
+      "<script",
+      "foreignObject"
+    ],
+    "wordmark": "Example Holdings"
+  }
+}

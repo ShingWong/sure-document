@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: MIT -->
 # Report component catalog
 
 A **catalog of document parts** in the same form as sure-factor's component
@@ -293,6 +294,91 @@ fixed panel and a flow document, and they must survive printing.
 | `document-date` | `kind: issued \| captured`, `format`, `label`, `timezone` | **never the clock.** `issued` comes from the data; `captured` is an input supplied by the capture step. `timezone` defaults to UTC so the same document prints the same date anywhere (A2, A8) |
 | `document-logo` | `svg` (inline, no URL), `maxHeight`, `monochrome`, `alt`, `fallback: wordmark` | vector only; intrinsic aspect preserved; `monochrome` renders in `currentColor` for print; a missing asset falls back to the wordmark, never a broken box |
 | `document-watermark` | `text`, `angle` (degrees, default **-45**), `opacity` (0.06–0.15), `scale`, `repeat: single \| tile`, `step`, `pages: all \| first \| body`, `mode: screen \| print \| both` | see the rules below |
+
+#### The logo: `document-logo` → renderer `image`
+
+The `document-logo` part is rendered by the layout element `kind: "image"` with
+the following typed fields (geometry in points). This is the consumer contract for
+branded invoices and statements: the layout carries the vector inline, the
+renderer never fetches an asset.
+
+| Field | Type | Contract |
+|---|---|---|
+| `svg` | `string` | Inline SVG only. Sanitised by the exported allowlist primitive `sanitizeInlineSvg` (`SURE-DOC-005`): allowed elements `svg`, `g`, `path`, `rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon`, `text`, `title`, `desc`; allowed geometry/paint/transform/accessibility attributes. Anything else — scripts, event handlers, `<foreignObject>`/`<iframe>`/`<object>`/`<embed>`, `<style>`/CSS `url()`/`@import`, `javascript:`/`data:` URLs, `href`/`xlink:href`/`<use>`, DOCTYPE/ENTITY, malformed XML, illegal control characters, or input over 32 KiB / 512 elements / depth 32 — fails closed with `E_SVG` before any sheet is emitted. |
+| `src` | — | Not supported. Any non-empty `src` (network, file, relative or data URL) fails with `E_ASYNC`; the renderer is synchronous and inline-only (`SURE-DOC-006`). An empty string is treated as a missing asset. |
+| `alt` | `string` | Accessible name. When the `<svg>` root has no authored `aria-label`/`aria-labelledby`, it is emitted as `aria-label`; `role="img"` is added when the root has no role. Authored `<title>`, `<desc>`, `role` and `aria-*` are preserved and escaped. |
+| `maxHeight` | `number` (pt) | Sets `--sure-graphic-max-height` on `.sure-document__graphic`; sure-ui's `max-width:100%; max-height:100%; height:auto` rules preserve the SVG's intrinsic aspect ratio from its `viewBox`/`width`/`height`/`preserveAspectRatio`. |
+| `monochrome` | `boolean` | Adds `sure-document__graphic--monochrome` and emits the sanitised SVG with `color="currentColor"`; explicit `fill`, `stroke` and `color` paints are rewritten to `currentColor` (except `none`). Prints monochrome, never a baked palette. |
+| `fallback` | `"wordmark"` | Default and only mode. When `svg` is absent, empty, whitespace-only or effectively empty (`<svg/>`), render the wordmark fallback — never an `<img>` or broken-image box. |
+| `wordmark` | `string \| { text?, size?, bold?, italic? }` | Wordmark text and optional print styling used by the fallback. Text is HTML-escaped; when omitted, `alt` is used. `size` is in points, and `bold`/`italic` are booleans. |
+
+Example invoice header element:
+
+```json
+{
+  "kind": "image",
+  "id": "invoice-logo",
+  "x": 36,
+  "y": 36,
+  "w": 144,
+  "h": 48,
+  "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 120 40\" role=\"img\"><title>Example Holdings mark</title><rect x=\"0\" y=\"4\" width=\"16\" height=\"32\"/></svg>",
+  "alt": "Example Holdings",
+  "maxHeight": 40,
+  "monochrome": true,
+  "fallback": "wordmark",
+  "wordmark": { "text": "Example Holdings", "size": 14, "bold": true }
+}
+```
+
+Consumer notes:
+
+- An unsafe/malformed logo fails with `E_SVG` and an over-limit logo never
+  enters the parser, so a custom brand asset cannot inject markup or break a
+  reprint. The same layout + logo produces byte-identical HTML (`SURE-DOC-001`).
+- The renderer emits no external stylesheet, script, font or image URL; the host
+  loads sure-ui CSS and compiles the HTML to PDF at the product edge.
+- `document-logo` is the catalog name; the same shape is usable directly from
+  `renderDocument` without a separate sure-store component.
+- Invoice layouts (such as sure-accounting's branded invoices) place this
+  `kind: "image"` element in the invoice header band with `svg` (or inline SVG
+  text built by the host), `alt`, `maxHeight`, optional `monochrome: true`, and
+  `fallback: "wordmark"` plus `wordmark`; it needs no fetch, network access or
+  separate catalog component in this package.
+
+#### Sanitizer contract and limits
+
+`sanitizeInlineSvg(svg, { alt?, monochrome? })` and `SVG_LIMITS` are exported
+from the package root:
+
+- **Elements:** `svg`, `g`, `path`, `rect`, `circle`, `ellipse`, `line`,
+  `polyline`, `polygon`, `text`, `title`, `desc`.
+- **Attributes:** `xmlns` (exactly `http://www.w3.org/2000/svg`), `version`,
+  `id`, `role`, `aria-*` (`aria-label`, `aria-labelledby`, etc.), `viewBox`,
+  `preserveAspectRatio`, `width`, `height`, `x`, `y`, `x1`, `y1`, `x2`, `y2`,
+  `cx`, `cy`, `r`, `rx`, `ry`, `d`, `points`, `dx`, `dy`, `transform`, `fill`,
+  `fill-opacity`, `fill-rule`, `stroke`, `stroke-width`, `stroke-linecap`,
+  `stroke-linejoin`, `stroke-dasharray`, `stroke-dashoffset`,
+  `stroke-miterlimit`, `stroke-opacity`, `opacity`, `color`, `clip-rule`,
+  `text-anchor`, `dominant-baseline`, `font-family`, `font-size`, `font-weight`,
+  `font-style`, `letter-spacing`, `shape-rendering`.
+- **Rejected:** any other element or attribute (including `script`, `style`,
+  `foreignObject`, `iframe`, `object`, `embed`, `use`, `image`, `a`, `href`,
+  `xlink:href`, `on*`, inline `style`), CSS `url()`/`@import`, `javascript:`/
+  `data:`/`vbscript:` values, backslash escapes, comments are stripped, and
+  entities are limited to `&amp; &lt; &gt; &quot; &apos;` or numeric XML
+  character references. Text is allowed only in `text`/`title`/`desc`; shape
+  primitives must be empty; exactly one `<svg>` root is required; malformed XML,
+  DOCTYPE/ENTITY/processing instructions and illegal control characters fail.
+- **Limits (`SVG_LIMITS`):** `maxBytes: 32768` (UTF-8), `maxElements: 512`
+  (including root), `maxDepth: 32` (including root).
+- **Options:** `alt` adds `aria-label` and `role="img"` only when the root has
+  no authored name/role; `monochrome` sets `color="currentColor"`, rewrites
+  `fill`/`stroke`/`color` paints except `none` to `currentColor`, and sets root
+  `fill="currentColor"` when absent. Output is deterministic and re-serialised
+  with XML-escaped attributes/text.
+- **Failure:** throws `DocumentError` with code `E_SVG` before any sheet is
+  emitted.
 
 #### Watermark rules
 

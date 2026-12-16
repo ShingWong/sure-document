@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 import { describe, expect, it } from 'vitest'
 import { DocumentError, renderDocument } from '../src/index.js'
 
@@ -72,6 +73,58 @@ describe('SURE-DOC evidence — fixed mode', () => {
     expect((error as DocumentError).code).toBe('E_LAYOUT')
   })
 
+  it('SURE-DOC-005: unsafe SVG is rejected through the allowlisted safe primitive', () => {
+    let error: unknown
+    try {
+      renderDocument({
+        layout: fixed([{
+          kind: 'image', x: 36, y: 36, w: 50, h: 50,
+          svg: '<svg><foreignObject><iframe src="https://example.com"></iframe></foreignObject></svg>',
+        }]),
+      })
+    } catch (caught) {
+      error = caught
+    }
+    expect(error).toBeInstanceOf(DocumentError)
+    expect((error as DocumentError).code).toBe('E_SVG')
+
+    const safe = renderDocument({
+      layout: fixed([{
+        kind: 'image', x: 36, y: 36, w: 50, h: 50,
+        svg: '<svg viewBox="0 0 10 10"><circle cx="5" cy="5" r="4"/></svg>',
+        alt: 'Example mark',
+      }]),
+    }).html
+    expect(safe).toContain('<circle cx="5" cy="5" r="4"/>')
+    expect(safe).not.toContain('foreignObject')
+    expect(safe).not.toContain('iframe')
+  })
+
+  it('SURE-DOC-006: image.src cannot reference a network URL and no external resource is emitted', () => {
+    let error: unknown
+    try {
+      renderDocument({
+        layout: fixed([{ kind: 'image', x: 36, y: 36, w: 50, h: 50, src: 'https://example.com/logo.png', alt: 'Logo' }]),
+      })
+    } catch (caught) {
+      error = caught
+    }
+    expect(error).toBeInstanceOf(DocumentError)
+    expect((error as DocumentError).code).toBe('E_ASYNC')
+
+    const html = renderDocument({
+      layout: fixed([{
+        kind: 'image', x: 36, y: 36, w: 50, h: 50,
+        svg: '<svg viewBox="0 0 10 10"><rect width="10" height="10"/></svg>',
+        alt: 'Logo',
+      }]),
+    }).html
+    expect(html).not.toContain('https://example.com')
+    expect(html).not.toContain('<img')
+    expect(html).not.toContain('<link')
+    expect(html).not.toContain('@import')
+  })
+
   it('SURE-DOC-022: a figure has an accessible name and description', () => {
     const html = renderDocument({
       layout: fixed([{
@@ -105,24 +158,6 @@ describe('SURE-DOC gap pins — expected to fail today', () => {
       layout: fixed([text('t', 36, 36, { text: 'X', align: 'left;background:url(https://example.com/x)' })]),
     }).html
     expect(html).not.toContain('background:url(')
-  })
-
-  it.fails('SURE-DOC-006: image.src cannot reference a network URL', () => {
-    const html = renderDocument({
-      layout: fixed([{ kind: 'image', x: 36, y: 36, w: 50, h: 50, src: 'https://example.com/logo.png', alt: 'Logo' }]),
-    }).html
-    expect(html).not.toContain('https://example.com')
-  })
-
-  it.fails('SURE-DOC-005: nested documents do not survive the SVG boundary', () => {
-    const html = renderDocument({
-      layout: fixed([{
-        kind: 'image', x: 36, y: 36, w: 50, h: 50,
-        svg: '<svg><foreignObject><iframe src="https://example.com"></iframe></foreignObject></svg>',
-      }]),
-    }).html
-    expect(html).not.toContain('foreignObject')
-    expect(html).not.toContain('iframe')
   })
 
   it.fails('SURE-DOC-020: unsupported flow sections fail instead of rendering blank', () => {

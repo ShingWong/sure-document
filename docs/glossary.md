@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: MIT -->
 # Glossary
 
 One word per concept. If code, docs or a commit message needs a synonym, the
@@ -31,6 +32,8 @@ same thing will guess wrong.
 | **furniture** | sheet-level parts that repeat or identify: header, footer, page number, date, logo, watermark | a band, a section |
 | **running header** | the header repeated on every sheet of a multi-page document | the document title inside the body |
 | **watermark** | rotated text drawn behind the body (`Example Only`, `Void`) — never the only carrier of a notice | a notice, a stamp |
+| **inline SVG** | vector logo/graphic markup carried in `image.svg` and validated by the allowlist `sanitizeInlineSvg` primitive (`E_SVG` on anything outside it) | a remote/data URL image, a script-bearing SVG, an HTML sanitiser |
+| **wordmark** | text and optional print style (`wordmark` or `alt`) used when a logo SVG is missing or empty | a broken image box, generated business wording |
 | **issued date** | a date originating from domain data (`effective_on`, an invoice date) — `kind: issued` | the clock, a captured date (`design §10`) |
 | **captured date** | an explicit input timestamp frozen at the moment of capture — `kind: captured` | `Date.now()`, the clock, a runtime timestamp (`design §10`) |
 | **pagination pass** | the measurement step that cuts flow content into sheets and makes `of N` true | browser page breaks |

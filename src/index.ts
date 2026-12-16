@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 /**
  * Package root — the public surface.
  *
@@ -22,6 +23,8 @@ export type {
   LineElement,
   RectElement,
   ImageElement,
+  WordmarkOptions,
+  WordmarkFallback,
   TableColumn,
   TableCarryForward,
   TableElement,
@@ -51,6 +54,9 @@ export type {
   MeasurementOracle,
   FontToken,
 } from './format.js'
+
+export { sanitizeInlineSvg, SVG_LIMITS } from './svg.js'
+export type { SanitizeInlineSvgOptions } from './svg.js'
 
 export { evaluateGuard } from './guard.js'
 export type { GuardContext } from './guard.js'

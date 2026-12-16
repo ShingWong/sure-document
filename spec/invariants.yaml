@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 # sure-document invariant registry (machine-readable companion to docs/INVARIANTS.md)
 # Status: proposed | specified | implemented | tested | hardened | frozen
 # `hardened` requires passing CI evidence linked below. No invariant is hardened.
@@ -6,11 +7,11 @@ part: sure-document
 dir: <sure-document checkout>
 owner: sure-document
 spec: docs/INVARIANTS.md
-version: 0.2.2
+version: 0.3.0
 license: MIT
-updated: 2026-12-15
+updated: 2026-12-16
 brain: sure-document
-head: c168f97
+head: 989cd4e
 runtime:
   dependencies: []
   dev_dependencies:
@@ -19,11 +20,11 @@ runtime:
     - tsx
     - typescript
     - vitest
-  mode: pure-fixed-and-flow-table-renderer
+  mode: pure-fixed-and-flow-table-renderer-with-safe-inline-svg
   flow_mode: tables-implemented-sections-pending
 evidence_snapshot:
-  date: 2026-12-15
-  verify: "npm run verify — PASS (lint, build, 129 tests, all doc/error/export gates)"
+  date: 2026-12-16
+  verify: "npm run verify — PASS (lint, build, 182 tests, all doc/error/export gates)"
   bench_100_rows_trial_balance:
     median_ms: 0.801
     p95_ms: 1.294
@@ -106,36 +107,47 @@ invariants:
   - id: SURE-DOC-005
     title: One named safe primitive for raw markup
     statement: >
-      Raw markup is possible only through one named, exported safe primitive. The
-      only raw field today is image.svg, and its sanitiser must remove scripts,
-      event handlers, javascript: URLs, nested documents and external references.
-      Current gap: sanitizeSvg is private and denylist-only; foreignObject,
-      iframe, object, style and external href survive.
+      Raw markup is possible only through the exported allowlist primitive
+      sanitizeInlineSvg. It parses a strict XML subset through allowlisted vector
+      elements (svg, g, path, rect, circle, ellipse, line, polyline, polygon,
+      text, title, desc) and safe geometry/paint/transform/accessibility
+      attributes, preserves title/desc/role/aria-* and deterministic output, and
+      rejects scripts, event handlers, foreignObject/iframe/object/embed/nested
+      documents, style/CSS url()/@import, javascript:/data: URLs, external
+      href/xlink:href/use, DOCTYPE/ENTITY/PI, malformed XML, illegal control
+      characters and input over 32 KiB / 512 elements / depth 32 with E_SVG.
     type: security
     enforcement:
-      - one audited function
-      - allowlist rather than denylist
+      - one audited function in src/svg.ts
+      - allowlist XML parser/serializer, no regex stripping
     evidence:
-      - src/render.ts
+      - src/svg.ts
+      - tests/svg.test.ts
+      - tests/logo.test.ts
       - tests/invariants.test.ts
-    status: specified
-    failure: script or nested-document injection
+    status: tested
+    failure: E_SVG before any sheet is emitted
 
   - id: SURE-DOC-006
     title: No external resource references
     statement: >
       Emitted HTML references no network resource: no link, @import, external
-      stylesheet/script/font or non-inline image. Current gap: image.src is
-      emitted as a remote img src unchanged, so a layout can force a network
-      fetch and a reprint can depend on a remote asset.
+      stylesheet/script/font or non-inline image; any non-empty image.src
+      (network, file, relative or data URL) fails closed with E_ASYNC, and inline
+      image.svg through sanitizeInlineSvg is the only image path.
     type: security
     enforcement:
+      - parse validation of image.src in src/layout.ts
+      - sanitizer allowlist
       - source audit and output scan
     evidence:
+      - src/layout.ts
       - src/render.ts
+      - tests/logo.test.ts
       - tests/invariants.test.ts
-    status: specified
-    failure: network fetch or missing remote asset on reprint
+      - tests/svg.test.ts
+    status: tested
+    failure: E_ASYNC before output; no network fetch
 
   - id: SURE-DOC-007
     title: Deterministic print geometry
@@ -350,9 +362,9 @@ invariants:
     statement: >
       Every catalogue code is reachable by a path and covered by a test that
       raises it; catalog-only promises are not left in ERROR_CODES. Current gap:
-      seven codes (E_FIXTURE, E_TOC, E_BLEED, E_IMPOSITION, E_ASYNC, ECONFIRM,
-      EINTERACTIVE) have no raise site or test; E_GUARD is raised by layout
-      guards.
+      six codes (E_FIXTURE, E_TOC, E_BLEED, E_IMPOSITION, ECONFIRM,
+      EINTERACTIVE) have no raise site or test; E_GUARD, E_SVG and E_ASYNC are
+      now raised and tested.
     type: compat
     enforcement:
       - code-to-test mapping
@@ -361,6 +373,8 @@ invariants:
       - src/errors.ts
       - tests/gates.test.ts
       - tests/guard.test.ts
+      - tests/svg.test.ts
+      - tests/logo.test.ts
       - docs/errors.md
     status: implemented
     failure: an agent envelope promises an unreachable code
@@ -556,14 +570,6 @@ open_items:
     question: Escape or validate figure.id, align and every CSS/attribute value; add passing negative tests and flip the it.fails pins.
     owner: sure-document
     due: 2026-12-15
-  - id: OPEN-SURE-DOC-003
-    question: Replace sanitizeSvg with one named, exported allowlist-based safe primitive, or require a host sanitiser for inline SVG.
-    owner: sure-document
-    due: 2026-12-31
-  - id: OPEN-SURE-DOC-004
-    question: Decide the external-image policy — inline/data URI only, host allowlist, or reject src with E_ASYNC.
-    owner: sure-document
-    due: 2026-12-15
   - id: OPEN-SURE-DOC-005
     question: Add a layout schema version, a strict unknown-field policy and a deprecation/migration map.
     owner: sure-document
@@ -581,7 +587,7 @@ open_items:
     owner: sure-document
     due: 2027-01-15
   - id: OPEN-SURE-DOC-009
-    question: E_GUARD is implemented and tested; resolve remaining catalog-only codes (E_FIXTURE, E_TOC, E_BLEED, E_IMPOSITION, E_ASYNC, ECONFIRM, EINTERACTIVE).
+    question: E_GUARD, E_SVG and E_ASYNC are implemented and tested; resolve remaining catalog-only codes (E_FIXTURE, E_TOC, E_BLEED, E_IMPOSITION, ECONFIRM, EINTERACTIVE).
     owner: sure-document
     due: 2026-12-31
   - id: OPEN-SURE-DOC-010

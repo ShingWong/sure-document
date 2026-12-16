@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: MIT -->
 # Design — the document layer
 
 **Architectural Decision Record — append-only and frozen.** Decisions §1–§13 and
@@ -580,3 +581,47 @@ statements; the fixed renderer and default formatter bytes are unchanged.
 - **Exports.** Additive types `LayoutMode`, `TableColumn`, `TableCarryForward`,
   `FormatOptions`, `GuardContext` and function `evaluateGuard`; no runtime
   dependency is added.
+
+---
+
+## 17. Addendum — 2026-12-16: safe inline SVG and inline-only images
+
+**Supersedes/extends §4 (element model) and §11 (output) without changing the
+fixed-mode geometry or sure-ui class contract.** Version 0.3.0 closes the
+security gaps in `SURE-DOC-005` and `SURE-DOC-006` and completes the
+`document-logo` renderer semantics for branded invoices.
+
+- **One exported allowlist SVG primitive (`sanitizeInlineSvg`).** Inline SVG is
+  parsed as a strict XML subset, validated against an allowlist of vector
+  elements (`svg`, `g`, `path`, `rect`, `circle`, `ellipse`, `line`, `polyline`,
+  `polygon`, `text`, `title`, `desc`) and safe geometry/paint/transform/
+  accessibility attributes, then deterministically re-serialised. The parser
+  rejects `<script>`, `on*` handlers, `foreignObject`, `iframe`, `object`,
+  `embed`, nested documents, `<style>`/CSS `url()`/`@import`,
+  `javascript:`/`data:` URLs, `href`/`xlink:href`/`<use>`, DOCTYPE/ENTITY,
+  processing instructions, malformed XML, illegal control characters and input
+  over 32 KiB / 512 elements / depth 32. Failures throw `DocumentError` with the
+  additive stable code `E_SVG`; no partial document is emitted. The primitive is
+  exported from the package root and accepts `{alt?, monochrome?}` options for
+  accessibility and currentColor print paint.
+- **Inline-only document images (`SURE-DOC-006`).** A non-empty `image.src` —
+  network, file, relative or data URL — fails closed with `E_ASYNC`. The
+  renderer never emits `<img>`, `<link>`, `<script>`, `@import`, external font
+  or external image references. Inline SVG in `image.svg` is the only supported
+  logo/image path. An empty `src` is treated as a missing asset, not a fetch.
+- **Complete `document-logo` semantics.** `image` supports `svg`, `maxHeight`
+  (points → `--sure-graphic-max-height`), `monochrome` (adds
+  `sure-document__graphic--monochrome` and rewrites SVG paint to
+  `currentColor`, preserving `none`), `alt` (accessible `role="img"` /
+  `aria-label` when the SVG has no authored name/role; authored `<title>`,
+  `<desc>`, `role` and `aria-*` are preserved), intrinsic aspect ratio through
+  the preserved SVG `viewBox`/dimensions plus sure-ui's max-width/max-height/
+  height:auto rules, and `fallback: "wordmark"` with `wordmark` (string or
+  `{text, size?, bold?, italic?}`) or `alt` when the SVG is missing, empty or
+  effectively empty. No broken-image box is ever emitted.
+- **Migration.** `image.src` was previously emitted as `<img src="…">`; it now
+  fails `E_ASYNC`. Move the asset into inline `image.svg`. Previously accepted
+  SVG containing non-allowlisted markup now fails `E_SVG` instead of passing
+  through partially sanitised. The minor bump follows §4.2 of
+  `docs/INVARIANTS.md` (rejecting a previously accepted layout is breaking
+  before 1.0); all other elements, classes and formatter bytes are unchanged.
