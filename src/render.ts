@@ -793,10 +793,10 @@ function renderFlowTableSlice(
   const table = `<table class="sure-table sure-table--print" style="${keep}">${thead}<tbody>${parts.join('')}</tbody></table>`
   const divStyle = `position:absolute;left:${pt(geometryInfo.x)};top:${pt(slice.startY)};` +
     `width:${pt(geometryInfo.w)};height:${pt(slice.height)};z-index:1;`
-  return `<div style="${divStyle}">${table}</div>`
+  return `<div data-sure-positioned style="${divStyle}">${table}</div>`
 }
 
-function renderFigure(element: Element, index: number, style: string): string {
+function renderFigure(element: Element, index: number, style: string, positioned = ''): string {
   const raw = element as unknown as Record<string, unknown>
   const series: Array<{ label: string; value: number }> = []
   if (Array.isArray(raw.series)) {
@@ -843,7 +843,7 @@ function renderFigure(element: Element, index: number, style: string): string {
   const fallback = `<table><caption>${title}</caption><thead><tr><th>Category</th><th>Value</th></tr></thead><tbody>` +
     `${series.map((point) => `<tr><td>${escapeHtml(point.label)}</td><td>${num(point.value)}</td></tr>`).join('')}</tbody></table>`
   const showData = raw.fallback === true ? ' sure-figure--show-data' : ''
-  return `<div class="sure-figure${showData}" style="${style}">${svg}${legend}${fallback}</div>`
+  return `<div class="sure-figure${showData}"${positioned} style="${style}">${svg}${legend}${fallback}</div>`
 }
 
 function renderBodyElement(
@@ -858,9 +858,12 @@ function renderBodyElement(
   // (E_PAGE), so an oversized row is reported as a layout failure, never a clip.
   const tableHtml = element.kind === 'table' ? renderTable(element, ctx, sheet, body, oracle) : undefined
   const style = positionedStyle(element, sheet)
+  // sure-ui translates these paper-frame boxes into the printable origin for
+  // print; wrappers without geometry stay in normal flow and are not marked.
+  const positioned = geometry(element) ? ' data-sure-positioned' : ''
   switch (element.kind) {
     case 'text':
-      return `<div style="${style}${textStyle(element)}">${escapeHtml(elementText(element, ctx))}</div>`
+      return `<div${positioned} style="${style}${textStyle(element)}">${escapeHtml(elementText(element, ctx))}</div>`
     case 'line': {
       const g = geometry(element)
       const horizontal = element.direction !== 'vertical' && element.direction !== 'diagonal'
@@ -868,10 +871,10 @@ function renderBodyElement(
         ? `border-top:${pt(Math.max(1, g?.h ?? 1))} solid currentColor;`
         : `border-left:${pt(Math.max(1, g?.w ?? 1))} solid currentColor;`
       const transform = element.direction === 'diagonal' ? 'transform:rotate(-45deg);' : ''
-      return `<div style="${style}${rule}${transform}"></div>`
+      return `<div${positioned} style="${style}${rule}${transform}"></div>`
     }
     case 'rect':
-      return `<div style="${style}border:1px solid currentColor;"></div>`
+      return `<div${positioned} style="${style}border:1px solid currentColor;"></div>`
     case 'image': {
       const monochrome = element.monochrome === true ? ' sure-document__graphic--monochrome' : ''
       const maxHeight = isFiniteNumber(element.maxHeight) ? `--sure-graphic-max-height:${pt(element.maxHeight)};` : ''
@@ -886,17 +889,17 @@ function renderBodyElement(
       } else {
         inner = renderWordmark(element)
       }
-      return `<div class="sure-document__graphic${monochrome}" style="${style}${maxHeight}">${inner}</div>`
+      return `<div class="sure-document__graphic${monochrome}"${positioned} style="${style}${maxHeight}">${inner}</div>`
     }
     case 'table':
-      return `<div style="${style}">${tableHtml}</div>`
+      return `<div${positioned} style="${style}">${tableHtml}</div>`
     case 'figure':
-      return renderFigure(element, index, style)
+      return renderFigure(element, index, style, positioned)
     case 'signature':
-      return `<div class="sure-document__signature" style="${style}">${escapeHtml(elementText(element, ctx))}</div>`
+      return `<div class="sure-document__signature"${positioned} style="${style}">${escapeHtml(elementText(element, ctx))}</div>`
     case 'section': {
       const breakBefore = element.breakBefore ? ' sure-document__section--break-before' : ''
-      return `<div class="sure-document__section${breakBefore}" style="${style}">${escapeHtml(element.title ?? '')}</div>`
+      return `<div class="sure-document__section${breakBefore}"${positioned} style="${style}">${escapeHtml(element.title ?? '')}</div>`
     }
     default:
       return ''
@@ -935,12 +938,18 @@ function renderSheetFrame(
     `--sure-sheet-w:${pt(dims.w)}`,
     `--sure-sheet-h:${pt(dims.h)}`,
     `--sure-sheet-margin:${pt(sheet.margins.left)}`,
+    `--sure-sheet-margin-top:${pt(sheet.margins.top)}`,
+    `--sure-sheet-margin-right:${pt(sheet.margins.right)}`,
+    `--sure-sheet-margin-bottom:${pt(sheet.margins.bottom)}`,
+    `--sure-sheet-margin-left:${pt(sheet.margins.left)}`,
     `--sure-sheet-gap:${SHEET_GAP}`,
     '--sure-sheet-scale:1',
-    // sure-ui 0.3.7 owns the typography scale; the preview paints through its
-    // CSS variable while the oracle uses the same map's point metrics.
+    // sure-ui owns the typography scale; the preview paints through its CSS
+    // variable while the oracle uses the same map's point metrics.
     `font-family:${SURE_DOCUMENT_TYPOGRAPHY.body.css}`,
   ]
+  if (sheet.header) vars.push(`--sure-sheet-header-height:${pt(sheet.header.height)}`)
+  if (sheet.footer) vars.push(`--sure-sheet-footer-height:${pt(sheet.footer.height)}`)
   if (mark.angle !== undefined) vars.push(`--sure-watermark-angle:${num(mark.angle)}deg`)
   if (mark.opacity !== undefined) vars.push(`--sure-watermark-opacity:${num(mark.opacity)}`)
 

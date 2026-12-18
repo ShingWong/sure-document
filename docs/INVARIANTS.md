@@ -2,13 +2,13 @@
 # sure-document — invariant spec
 
 > Status: specified
-> Owner: `sure-document` owner (OpenCode subagent) · Version: 0.3.1 · License: MIT
+> Owner: `sure-document` owner (OpenCode subagent) · Version: 0.3.2 · License: MIT
 > Depends on: `@shing.wong/sure-ui` (classes + typography), `sure-state` (rows),
 > `sure-factor` / `sure-store` (catalog) · Consumers: `sure-mail` print,
 > `sure-store` document parts, future reports
 > Brain: `sure-document` (`positronic_* --dir <sure-document checkout>`)
 
-**Evidence snapshot:** 2026-12-16, version `0.3.1` (security-hardened
+**Evidence snapshot:** 2026-12-18, version `0.3.2` (security-hardened
 supersession of the staged-but-never-approved `0.3.0`). `npm run verify` is green
 (lint, build, 210 tests: layout, format, render, logo/SVG sanitizer, generator,
 gates, invariants, flow tables and guards, error/typography/docs/examples/exports
@@ -454,7 +454,7 @@ deviations, not sanctioned degradation; each has an OPEN item.
 | Guards — closed grammar | yes | `tests/guard.test.ts` — pass, fail `E_GUARD`, scope/syntax errors |
 | Accessibility | yes | figure `<title>/<desc>`; **table `scope` absent** |
 | Performance | yes | `tests/flow.test.ts` 5-run median `< 10 ms`; `npm run bench` threshold gate |
-| Browser/PDF (A12/A19/A21/A31/A33) | yes for print-fidelity claims | **consumer suite only, not here** |
+| Browser/PDF (A12/A19/A21/A31/A33) | yes for print-fidelity claims | **consumer suite only, not here**; 0.3.2 emits per-side margin/furniture-height vars and `data-sure-positioned` boxes for sure-ui 0.5.1 print geometry |
 | Adversarial/negative | yes | 65 SVG allowlist/attack-corpus tests (prototype entities, IDs, ARIA, strict values, nested svg, options), logo malicious-input/fallback/monochrome tests, panel/eager-SVG tests, injection casts and remaining gap pins |
 | Property/fuzz | recommended | none |
 
@@ -500,3 +500,4 @@ threshold) are exactly why.
 | 2026-12-15 | Added flow table pagination, carry bands, accounting negatives and closed-grammar `E_GUARD` guards (`WO-2.4`). Updated contracts, invariants 008/012/013/014/015/019/020, failure table, test plan and evidence snapshot. | 0.2.0 |
 | 2026-12-16 | Security hardening: exported allowlist inline-SVG sanitizer `sanitizeInlineSvg` with `E_SVG` and bounds (closes `SURE-DOC-005`/`OPEN-SURE-DOC-003`); inline-only image policy rejecting non-empty `image.src` with `E_ASYNC` (closes `SURE-DOC-006`/`OPEN-SURE-DOC-004`); complete `document-logo` semantics with monochrome currentColor and wordmark fallback; tests raised to 182. Staged on npm but superseded before approval. | 0.3.0 |
 | 2026-12-16 | Security review hardening superseding staged 0.3.0: prototype-safe entity/paper lookups; strict SVG attribute value allowlists; ID/ARIA/nested-svg rules; plain options and XML-clean `alt` validation; no alt injection on hidden/presentational roots; AST-aware wordmark fallback; trimmed transparent/none monochrome preservation; eager panel and `image.svg` validation in `parseLayout`; oversized pre-trim pre-scan; tests raised to 210. | 0.3.1 |
+| 2026-12-18 | Additive sheet metadata for sure-ui 0.5.1 document contract: per-side margin variables, reserved header/footer height variables when declared, and `data-sure-positioned` on positioned body boxes/flow-table slices for print-origin translation; tests raised to 211. | 0.3.2 |

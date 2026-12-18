@@ -91,7 +91,39 @@ describe('renderDocument — fixed mode', () => {
     expect(result.sheets[0]).toContain('--sure-sheet-w:792pt')
     expect(result.sheets[0]).toContain('--sure-sheet-h:612pt')
     expect(result.sheets[0]).toContain('--sure-sheet-margin:40pt')
+    expect(result.sheets[0]).toContain('--sure-sheet-margin-top:10pt')
+    expect(result.sheets[0]).toContain('--sure-sheet-margin-right:20pt')
+    expect(result.sheets[0]).toContain('--sure-sheet-margin-bottom:30pt')
+    expect(result.sheets[0]).toContain('--sure-sheet-margin-left:40pt')
     expect(result.sheets[0]).toContain('--sure-sheet-gap:2rem')
+  })
+
+  it('publishes reserved furniture heights and marks positioned body boxes for print', () => {
+    const result = renderDocument({
+      layout: {
+        mode: 'fixed',
+        sheet: {
+          size: 'letter',
+          header: { height: 36 },
+          footer: { height: 34 },
+        },
+        bands: [
+          {
+            elements: [
+              { kind: 'header', zones: { left: 'Alpha' } },
+              { kind: 'footer', zones: { left: 'Omega' } },
+              text('positioned', 36, 72, { text: 'Placed' }),
+              { kind: 'section', title: 'Flow' },
+            ],
+          },
+        ],
+      },
+    })
+    expect(result.sheets[0]).toContain('--sure-sheet-header-height:36pt')
+    expect(result.sheets[0]).toContain('--sure-sheet-footer-height:34pt')
+    expect(result.sheets[0]).toMatch(/<div data-sure-positioned style="position:absolute;left:36pt;top:72pt;/)
+    expect(result.sheets[0]).toMatch(/<div class="sure-document__section" style="position:relative;z-index:1;">Flow<\/div>/)
+    expect(result.sheets[0]?.match(/data-sure-positioned/g)).toHaveLength(1)
   })
 
   it('emits one flat sheet sibling per panel (A30, A31)', () => {

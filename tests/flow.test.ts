@@ -75,6 +75,9 @@ describe('flowing table pagination', () => {
     expect(result.html.match(/<thead>/g)).toHaveLength(result.sheetCount)
     expect(result.html.match(/<thead>/g)).toHaveLength((result.html.match(/<table class="sure-table sure-table--print"/g) ?? []).length)
     expect(result.html.match(/>Row \d{3}</g)).toHaveLength(100)
+    expect(result.html).toContain('--sure-sheet-header-height:20pt')
+    expect(result.html).toContain('--sure-sheet-footer-height:20pt')
+    expect(result.sheets[0]).toMatch(/<div data-sure-positioned style="position:absolute;left:/)
     for (const reference of ['Row 001', 'Row 050', 'Row 100']) expect(result.html).toContain(reference)
     for (const sheet of result.sheets) {
       expect(sheet.startsWith('<section class="sure-document__sheet"')).toBe(true)

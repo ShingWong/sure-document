@@ -1,6 +1,28 @@
 <!-- SPDX-License-Identifier: MIT -->
 # Changelog
 
+## [0.3.2] - 2026-12-18
+
+### Furniture heights, per-side margins and print coordinate contract
+
+Additive markup for `@shing.wong/sure-ui@^0.5.1`'s document CSS contract:
+
+- **Per-side margins.** Every sheet emits `--sure-sheet-margin-top`,
+  `--sure-sheet-margin-right`, `--sure-sheet-margin-bottom` and
+  `--sure-sheet-margin-left` alongside the legacy `--sure-sheet-margin`
+  (left-margin alias), so asymmetric margins paint and print correctly.
+- **Reserved furniture heights.** Sheets that declare `sheet.header.height` /
+  `sheet.footer.height` emit `--sure-sheet-header-height` /
+  `--sure-sheet-footer-height`; sure-ui clips furniture to those bands so a
+  running header/footer can never overlap the body.
+- **Print-positioned body markers.** Positioned body boxes (all elements with
+  `x/y/w/h` geometry, including flow-table slices) carry
+  `data-sure-positioned`; sure-ui translates those paper-frame boxes into the
+  printable origin for print while keeping footer furniture anchored at the
+  page bottom.
+- **Tests/docs.** Added fixed/flow assertions for margin variables, furniture
+  height variables and positioned markers (211 tests total).
+
 ## [0.3.1] - 2026-12-16
 
 ### Security hardening — SVG sanitizer review findings
