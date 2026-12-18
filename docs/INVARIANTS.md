@@ -8,9 +8,9 @@
 > `sure-store` document parts, future reports
 > Brain: `sure-document` (`positronic_* --dir <sure-document checkout>`)
 
-**Evidence snapshot:** 2026-12-18, version `0.3.2` (security-hardened
-supersession of the staged-but-never-approved `0.3.0`). `npm run verify` is green
-(lint, build, 210 tests: layout, format, render, logo/SVG sanitizer, generator,
+**Evidence snapshot:** 2026-12-18, version `0.3.2` plus the unreleased
+fixed-body validation change. `npm run verify` is green
+(lint, build, 212 tests: layout, format, render, logo/SVG sanitizer, generator,
 gates, invariants, flow tables and guards, error/typography/docs/examples/exports
 gates); `npm run bench` enforces the 100-row Trial Balance 5-run median `< 10 ms`
 (measured ~0.78 ms locally on Linux x64). The repository implements fixed mode,
@@ -168,6 +168,7 @@ Status vocabulary: `proposed` → `specified` → `implemented` → `tested` →
 | `SURE-DOC-027` | The renderer emits only class names declared by the installed sure-ui `document`, `figure` and `table` blocks; it never invents a family, class or typography custom property. | compat | fixed class strings; allowlist test | `tests/render.test.ts` — “emits only sure-ui … classes”; “binds only to real … custom properties” | tested |
 | `SURE-DOC-028` | Phase D demo/coverage evidence is reproducible from this repository and linked to the exact `renderDocument` call it proves. **Current gap:** the Phase D matrix lives in `sure-store` and its document-part demos are hand-built contract HTML, not output of this renderer; there is no Phase D artefact or renderer-backed demo in this repo. | process | cross-repo evidence links; renderer-backed demo | `sure-store/components/COVERAGE.md`; `sure-store/components/demos/`; `docs/plan.md` Phase 4; `OPEN-SURE-DOC-013` | specified |
 | `SURE-DOC-029` | Fixtures and examples are synthetic, seeded and free of secrets/PII; `"synthetic": true` and a seed are enforced, and the security scan runs on commit and in CI. | security | `check:examples`; `security-check.mjs`; CI workflows | `tests/generator.test.ts`; `tests/gates.test.ts`; `scripts/check-examples.mjs`; `.github/workflows/security.yml` | tested |
+| `SURE-DOC-030` | Fixed-mode coordinates are sheet-frame (margins included), and every positioned element (fixed or flow-static) is validated against the printable body box — the sheet frame minus margins, gutter and reserved header/footer bands — failing closed with `E_PAGE` when any edge crosses it, so a box cannot be silently clipped by sure-ui's print-origin translation. | safety | `assertWithinBody` in `src/render.ts` (`positionedStyle`) using `bodyBox(sheet)`; `E_PAGE` | `tests/render.test.ts` — margin, furniture and inclusive-boundary cases; `tests/flow.test.ts` — static margin box; `docs/design.md` §19 | tested |
 | `SURE-DOC-030` | Every subpath in the `exports` map resolves to a built file with matching types, and the package root re-exports the documented symbols. | compat | `check:exports` in `verify`/CI | `tests/gates.test.ts` — `checkExports`; `package.json`; `src/index.ts` | tested |
 
 **Formatter note:** `formatDate` treats an ISO string as wall-clock parts; a
@@ -352,7 +353,7 @@ component fixture through `renderDocument` is `OPEN-SURE-DOC-013`.
 | Unknown paper name, bad unit, size outside 72–14 400 pt, unit slip | `E_PAPER`, hint names valid names or likely unit | fail closed |
 | Body box under 72 pt; gutter without edge | `E_BINDING` | fail closed |
 | Fixed layout with `scale ≠ 1` | `E_SCALE` | fail closed |
-| Element outside the sheet | `E_PAGE` | fail closed |
+| Positioned element outside the printable body box (margins, gutter, header/footer) | `E_PAGE`, details carry the body box | fail closed (`SURE-DOC-030`) |
 | Bare name, removed `P:`/`F:`, missing param/row/range | `E_SCOPE_INVALID` | fail closed |
 | Unknown expression form, malformed aggregate, division by zero, non-numeric operand | `E_EXPR` | fail closed |
 | Format/value mismatch, invalid date/timezone/pattern | `E_FORMAT` | fail closed |
@@ -501,3 +502,4 @@ threshold) are exactly why.
 | 2026-12-16 | Security hardening: exported allowlist inline-SVG sanitizer `sanitizeInlineSvg` with `E_SVG` and bounds (closes `SURE-DOC-005`/`OPEN-SURE-DOC-003`); inline-only image policy rejecting non-empty `image.src` with `E_ASYNC` (closes `SURE-DOC-006`/`OPEN-SURE-DOC-004`); complete `document-logo` semantics with monochrome currentColor and wordmark fallback; tests raised to 182. Staged on npm but superseded before approval. | 0.3.0 |
 | 2026-12-16 | Security review hardening superseding staged 0.3.0: prototype-safe entity/paper lookups; strict SVG attribute value allowlists; ID/ARIA/nested-svg rules; plain options and XML-clean `alt` validation; no alt injection on hidden/presentational roots; AST-aware wordmark fallback; trimmed transparent/none monochrome preservation; eager panel and `image.svg` validation in `parseLayout`; oversized pre-trim pre-scan; tests raised to 210. | 0.3.1 |
 | 2026-12-18 | Additive sheet metadata for sure-ui 0.5.1 document contract: per-side margin variables, reserved header/footer height variables when declared, and `data-sure-positioned` on positioned body boxes/flow-table slices for print-origin translation; tests raised to 211. | 0.3.2 |
+| 2026-12-18 | Fixed-mode positioned boxes validated against the printable body box (margins, gutter, header/footer) instead of the full sheet; boxes in the page margin now fail closed with `E_PAGE` rather than being silently clipped by sure-ui's print-origin translation. Docs state sheet-frame coordinates and the JasperReports margin migration; tests raised to 212. | unreleased |

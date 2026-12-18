@@ -237,6 +237,18 @@ describe('flowing table pagination', () => {
       },
       data: { ...synthetic, params: {}, rows: rowsOf(2) },
     }), 'E_PAGE')
+    expectCode(() => renderDocument({
+      layout: {
+        ...flowTable({ columns: ['Reference', 'Amount'] }),
+        bands: [{
+          elements: [
+            { kind: 'text', id: 'margin-note', x: 0, y: 40, w: 100, h: 12, text: 'X' },
+            { kind: 'table', columns: ['Reference', 'Amount'] },
+          ],
+        }],
+      },
+      data: { ...synthetic, params: {}, rows: rowsOf(2) },
+    }), 'E_PAGE')
   })
 
   it('formats accounting negatives in fixed and flowing table cells', () => {

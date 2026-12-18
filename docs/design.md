@@ -670,3 +670,29 @@ serialisation.** Version `0.3.1` supersedes the staged-but-never-approved
   `renderDocument` fail identically (`E_ASYNC` for panel `src`, `E_SVG` for
   invalid SVG). Inputs longer than `SVG_LIMITS.maxBytes` are rejected before
   trimming and UTF-8 byte length is computed once.
+
+---
+
+## 19. Addendum — 2026-12-18: fixed-mode coordinates are sheet-frame
+
+**Extends §3, §11 and the 0.3.2 print contract; no change to the element model,
+emitted classes, formatters or `@page` output.** It tightens fixed-mode geometry
+validation to match what the browser print path can paint.
+
+- **Sheet-frame coordinates.** A fixed element's `x`/`y` are measured from the
+  paper's top-left corner, margins included: `@page` owns paper size and
+  margins, and sure-ui translates `data-sure-positioned` boxes by
+  `-margin-left/-margin-top` into the printable sheet. A band-oriented source
+  such as JasperReports states element coordinates relative to the printable
+  body, so a port adds the design's page margins before emitting the layout.
+- **Body-box validation.** All positioned elements — fixed and flow-static —
+  are validated against `bodyBox(sheet)` (sheet minus margins, gutter and
+  reserved header/footer heights), not merely the full sheet. A box in a margin
+  or furniture band fails closed with `E_PAGE`; previously it passed the
+  full-sheet check and was silently clipped by the printed sheet's overflow.
+- **Compatibility.** Rejecting previously accepted margin-crossing layouts is a
+  breaking validation change per `docs/INVARIANTS.md` §4.2 (minor bump before
+  1.0). Migration: move the box inside the body box, or declare the intended
+  margins; the common symptom was a port that omitted page margins and looked
+  right only in a browser print with `@page` margins applied (or vanished once
+  the print-translation contract shipped in 0.3.2 / sure-ui 0.5.1).

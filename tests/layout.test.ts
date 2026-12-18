@@ -241,7 +241,7 @@ describe('parseLayout — panels and eager SVG validation (SURE-DOC-005/006)', (
   it('normalizes all panel shapes and accepts valid inline SVG in panels', () => {
     const layout = input({}, {
       panels: [
-        { bands: [{ elements: [{ kind: 'image', x: 1, y: 1, w: 10, h: 10, svg: '<svg viewBox="0 0 10 10"><rect width="10" height="10"/></svg>', alt: 'Logo' }] }] },
+        { bands: [{ elements: [{ kind: 'image', x: 36, y: 36, w: 10, h: 10, svg: '<svg viewBox="0 0 10 10"><rect width="10" height="10"/></svg>', alt: 'Logo' }] }] },
         [{ elements: [] }],
         { elements: [] },
       ],

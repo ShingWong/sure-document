@@ -1,6 +1,28 @@
 <!-- SPDX-License-Identifier: MIT -->
 # Changelog
 
+## [Unreleased]
+
+### Fixed — fixed-mode body-box validation and sheet-frame coordinates
+
+- **Positioned boxes are validated against the printable body box.** `E_PAGE`
+  now rejects any positioned element (fixed or flow-static) whose geometry
+  crosses the sheet margins, a binding gutter or the reserved header/footer
+  bands. With sure-ui 0.5.1's print contract, positioned boxes are translated
+  by `-margin-left/-margin-top` into the printable sheet and the sheet clips
+  overflow, so a box in the margin previously passed the full-sheet check,
+  rendered on screen, and was silently clipped or hidden behind furniture on
+  paper. `error.details` now carries the body box alongside the geometry.
+- **Coordinate frame documented.** Fixed-mode coordinates are sheet-frame
+  (margins included); ports of band-oriented designs such as JasperReports
+  must add the design's page margins. Rejecting previously accepted
+  margin-crossing layouts is a breaking validation change per
+  `docs/INVARIANTS.md` §4.2 — release as a minor bump before 1.0; migration is
+  to keep every box inside the body box or declare the intended margins.
+- **Tests.** Regression cases for left/right/top/bottom margin boxes, boxes
+  under a running header and over a footer, an inclusive body-box boundary,
+  and a flow-static margin box; tests raised to 212.
+
 ## [0.3.2] - 2026-12-18
 
 ### Furniture heights, per-side margins and print coordinate contract
