@@ -95,9 +95,9 @@ IDs `SURE-DOC-*`:
 ### 2. Wrote the three deliverables
 
 - **`docs/INVARIANTS.md`** — full PART-SPEC structure (purpose, non-goals, owned
-  state, contracts, 30 invariants, bounds, failure/degradation, security,
+  state, contracts, 31 invariants, bounds, failure/degradation, security,
   compatibility, test plan, 16 OPEN items, change log).
-- **`spec/invariants.yaml`** — machine-readable companion with the same 30
+- **`spec/invariants.yaml`** — machine-readable companion with the same 31
   invariants and open items, plus the evidence snapshot and runtime posture.
 - **`docs/HANDOVER.md`** — this file.
 

@@ -297,6 +297,14 @@ describe('renderDocument — fixed mode', () => {
     expectCode(() => renderDocument({
       layout: layout([text('over-footer', 30, 760, { text: 'X' })], { footer: { height: 20 } }),
     }), 'E_PAGE')
+    const gutter = expectCode(() => renderDocument({
+      layout: {
+        mode: 'fixed',
+        sheet: { size: 'letter', orientation: 'portrait', binding: { edge: 'left', gutter: 20 } },
+        bands: [{ elements: [text('in-gutter', 40, 40, { w: 10, text: 'X' })] }],
+      },
+    }), 'E_PAGE')
+    expect(gutter.details).toMatchObject({ id: 'in-gutter', body: { x: 56, y: 36, width: 520, height: 720 } })
 
     // The full printable body is inclusive: boundary coordinates are legal.
     const edge = renderDocument({ layout: layout([text('inside', 30, 10, { w: 552, h: 762, text: 'OK' })]) })
