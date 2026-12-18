@@ -176,7 +176,7 @@ do.
 | `@shing.wong/sure-store` | `^0.4.1` | Public component definitions (`sure-store/components/`) with synthetic goldens |
 | `@shing.wong/sure-factor` | `^0.6.2` | Catalog schema compiler: field metadata, print bindings, guard validation |
 | `@shing.wong/sure-ui` | `^0.5.1` | Theme tokens, `SURE_TYPOGRAPHY`, and the document sheet/furniture/print CSS contract |
-| **`@shing.wong/sure-document`** | `0.3.2` | Pure layout projection, expressions, flow-table pagination, guards, safe inline SVG and print emission |
+| **`@shing.wong/sure-document`** | `0.4.0` | Pure layout projection, expressions, flow-table pagination, guards, safe inline SVG and print emission |
 
 ---
 
@@ -186,17 +186,17 @@ do.
 npm install @shing.wong/sure-document
 ```
 
-The current release is `0.3.2`. Include sure-ui's compiled CSS in the host
+The current release is `0.4.0`. Include sure-ui's compiled CSS in the host
 (for example via `compose()` from `@shing.wong/sure-ui@^0.5.1`) so the emitted
 `.sure-document__*` classes and sheet/furniture CSS contract are painted. Flow-mode
 `table` pagination and accounting negatives shipped in 0.2.0; 0.3.0 added the
 allowlist inline-SVG sanitizer (`sanitizeInlineSvg`), inline-only image policy
 (non-empty `image.src` fails `E_ASYNC`), and complete `document-logo` semantics;
 0.3.1 hardened SVG and 0.3.2 adds per-side margin/furniture-height CSS variables
-and `data-sure-positioned` print markers. Unreleased after 0.3.2: fixed-mode
-coordinates are sheet-frame (margins included), and positioned boxes outside
-the printable body box fail closed with `E_PAGE` rather than being clipped in
-print. See [docs/catalog.md](docs/catalog.md) and
+and `data-sure-positioned` print markers. 0.4.0 makes fixed-mode coordinates
+sheet-frame (margins included) and validates positioned boxes against the
+printable body box, so margin/gutter/furniture-crossing layouts fail closed with
+`E_PAGE` rather than being clipped in print. See [docs/catalog.md](docs/catalog.md) and
 [docs/INVARIANTS.md](docs/INVARIANTS.md). The table of contents and full
 section flow remain on the roadmap; see [docs/plan.md](docs/plan.md).
 

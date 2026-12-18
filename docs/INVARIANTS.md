@@ -2,14 +2,13 @@
 # sure-document — invariant spec
 
 > Status: specified
-> Owner: `sure-document` owner (OpenCode subagent) · Version: 0.3.2 · License: MIT
+> Owner: `sure-document` owner (OpenCode subagent) · Version: 0.4.0 · License: MIT
 > Depends on: `@shing.wong/sure-ui` (classes + typography), `sure-state` (rows),
 > `sure-factor` / `sure-store` (catalog) · Consumers: `sure-mail` print,
 > `sure-store` document parts, future reports
 > Brain: `sure-document` (`positronic_* --dir <sure-document checkout>`)
 
-**Evidence snapshot:** 2026-12-18, version `0.3.2` plus the unreleased
-fixed-body validation change. `npm run verify` is green
+**Evidence snapshot:** 2026-12-18, version `0.4.0`. `npm run verify` is green
 (lint, build, 212 tests: layout, format, render, logo/SVG sanitizer, generator,
 gates, invariants, flow tables and guards, error/typography/docs/examples/exports
 gates); `npm run bench` enforces the 100-row Trial Balance 5-run median `< 10 ms`
@@ -130,11 +129,10 @@ Codes catalogued but with **no raise site** in 0.3.1 (see `SURE-DOC-019`):
   grammars, ID/ARIA/nesting rules, option validation, prototype-safe lookups,
   eager panel/SVG validation and oversized pre-scan), documented in
   `docs/design.md §18` and `CHANGELOG.md`.
-- Unreleased after 0.3.2 is a **minor** (breaking validation) release:
-  fixed-mode positioned boxes are validated against the printable body box and
-  margin/gutter/furniture-crossing layouts fail `E_PAGE`; valid body-contained
-  layouts are unchanged. Migration is documented in `docs/design.md §19` and
-  `CHANGELOG.md`.
+- 0.4.0 is a **minor** (breaking validation) release: fixed-mode positioned
+  boxes are validated against the printable body box and margin/gutter/
+  furniture-crossing layouts fail `E_PAGE`; valid body-contained layouts are
+  unchanged. Migration is documented in `docs/design.md §19` and `CHANGELOG.md`.
 
 ## 5. Invariants
 
@@ -507,4 +505,4 @@ threshold) are exactly why.
 | 2026-12-16 | Security hardening: exported allowlist inline-SVG sanitizer `sanitizeInlineSvg` with `E_SVG` and bounds (closes `SURE-DOC-005`/`OPEN-SURE-DOC-003`); inline-only image policy rejecting non-empty `image.src` with `E_ASYNC` (closes `SURE-DOC-006`/`OPEN-SURE-DOC-004`); complete `document-logo` semantics with monochrome currentColor and wordmark fallback; tests raised to 182. Staged on npm but superseded before approval. | 0.3.0 |
 | 2026-12-16 | Security review hardening superseding staged 0.3.0: prototype-safe entity/paper lookups; strict SVG attribute value allowlists; ID/ARIA/nested-svg rules; plain options and XML-clean `alt` validation; no alt injection on hidden/presentational roots; AST-aware wordmark fallback; trimmed transparent/none monochrome preservation; eager panel and `image.svg` validation in `parseLayout`; oversized pre-trim pre-scan; tests raised to 210. | 0.3.1 |
 | 2026-12-18 | Additive sheet metadata for sure-ui 0.5.1 document contract: per-side margin variables, reserved header/footer height variables when declared, and `data-sure-positioned` on positioned body boxes/flow-table slices for print-origin translation; tests raised to 211. | 0.3.2 |
-| 2026-12-18 | Fixed-mode positioned boxes validated against the printable body box (margins, gutter, header/footer) instead of the full sheet; boxes in the page margin now fail closed with `E_PAGE` rather than being silently clipped by sure-ui's print-origin translation. Docs state sheet-frame coordinates and the JasperReports margin migration; tests raised to 212. | unreleased |
+| 2026-12-18 | Fixed-mode positioned boxes validated against the printable body box (margins, gutter, header/footer) instead of the full sheet; boxes in the page margin now fail closed with `E_PAGE` rather than being silently clipped by sure-ui's print-origin translation. Docs state sheet-frame coordinates and the JasperReports margin migration; tests raised to 212. | 0.4.0 |

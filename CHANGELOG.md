@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: MIT -->
 # Changelog
 
-## [Unreleased]
+## [0.4.0] - 2026-12-18
 
 ### Fixed — fixed-mode body-box validation and sheet-frame coordinates
 
@@ -17,11 +17,12 @@
   (margins included); ports of band-oriented designs such as JasperReports
   must add the design's page margins. Rejecting previously accepted
   margin-crossing layouts is a breaking validation change per
-  `docs/INVARIANTS.md` §4.2 — release as a minor bump before 1.0; migration is
-  to keep every box inside the body box or declare the intended margins.
+  `docs/INVARIANTS.md` §4.2; 0.4.0 is the required minor release before 1.0.
+  Migration is to keep every box inside the body box or declare the intended
+  margins.
 - **Tests.** Regression cases for left/right/top/bottom margin boxes, boxes
-  under a running header and over a footer, an inclusive body-box boundary,
-  and a flow-static margin box; tests raised to 212.
+  under a running header and over a footer, a binding-gutter box, an inclusive
+  body-box boundary, and a flow-static margin box; tests raised to 212.
 
 ## [0.3.2] - 2026-12-18
 
