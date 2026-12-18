@@ -7,11 +7,11 @@ part: sure-document
 dir: <sure-document checkout>
 owner: sure-document
 spec: docs/INVARIANTS.md
-version: 0.3.2
+version: 0.4.0
 license: MIT
 updated: 2026-12-18
 brain: sure-document
-head: 651e50f
+head: b32f5a4
 runtime:
   dependencies: []
   dev_dependencies:
