@@ -7,11 +7,11 @@ part: sure-document
 dir: <sure-document checkout>
 owner: sure-document
 spec: docs/INVARIANTS.md
-version: 0.3.1
+version: 0.3.2
 license: MIT
-updated: 2026-12-16
+updated: 2026-12-18
 brain: sure-document
-head: 989cd4e
+head: 651e50f
 runtime:
   dependencies: []
   dev_dependencies:
@@ -23,8 +23,8 @@ runtime:
   mode: pure-fixed-and-flow-table-renderer-with-safe-inline-svg
   flow_mode: tables-implemented-sections-pending
 evidence_snapshot:
-  date: 2026-12-16
-  verify: "npm run verify — PASS (lint, build, 210 tests, all doc/error/export gates)"
+  date: 2026-12-18
+  verify: "npm run verify — PASS (lint, build, 212 tests, all doc/error/export gates)"
   bench_100_rows_trial_balance:
     median_ms: 0.801
     p95_ms: 1.294
@@ -573,6 +573,26 @@ invariants:
       - src/index.ts
     status: tested
     failure: check:exports failure
+
+  - id: SURE-DOC-031
+    title: Positioned boxes stay inside the printable body
+    statement: >
+      Fixed-mode coordinates are sheet-frame (margins included), and every
+      positioned element (fixed or flow-static) is validated against the
+      printable body box — the sheet frame minus margins, gutter and reserved
+      header/footer bands — failing closed with E_PAGE when any edge crosses
+      it, so a box cannot be silently clipped by sure-ui's print-origin
+      translation.
+    type: safety
+    enforcement:
+      - assertWithinBody in src/render.ts (positionedStyle) using bodyBox(sheet)
+      - E_PAGE details carry the body box
+    evidence:
+      - tests/render.test.ts
+      - tests/flow.test.ts
+      - docs/design.md
+    status: tested
+    failure: element clipped or overlapping furniture in print
 
 open_items:
   - id: OPEN-SURE-DOC-001

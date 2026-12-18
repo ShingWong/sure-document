@@ -268,10 +268,47 @@ describe('renderDocument — fixed mode', () => {
     expectCode(() => renderDocument({ layout, oracle }), 'E_FONT')
   })
 
-  it('reports geometry outside the sheet and bad expressions with stable codes', () => {
+  it('reports geometry outside the printable body and bad expressions with stable codes', () => {
     expectCode(() => renderDocument({ layout: fixedLayout([text('wide', 600, 36, { w: 20, text: 'X' })]) }), 'E_PAGE')
     expectCode(() => renderDocument({ layout: fixedLayout([text('missing', 36, 36, { expr: '@absent' })]) }), 'E_SCOPE_INVALID')
     expectCode(() => renderDocument({ layout: fixedLayout([text('bad', 36, 36, { expr: 'upper:absent' })]) }), 'E_EXPR')
+  })
+
+  it('rejects positioned boxes in page margins and furniture bands (E_PAGE)', () => {
+    // sure-ui's print rule translates sheet-frame boxes by -margin and clips
+    // the printable sheet, so a margin box used to pass validation, render on
+    // screen, and silently disappear or overlap furniture on paper.
+    const sheet = { size: 'letter', orientation: 'portrait', margins: { top: 10, right: 30, bottom: 20, left: 30 } }
+    const layout = (elements: Record<string, unknown>[], extra: Record<string, unknown> = {}) => ({
+      mode: 'fixed',
+      sheet: { ...sheet, ...extra },
+      bands: [{ elements }],
+    })
+    const left = expectCode(() => renderDocument({ layout: layout([text('left-margin', 10, 20, { text: 'X' })]) }), 'E_PAGE')
+    expect(left.details).toMatchObject({ id: 'left-margin', body: { x: 30, y: 10, width: 552, height: 762 } })
+    expect(left.hint).toMatch(/printable origin/)
+    expectCode(() => renderDocument({ layout: layout([text('top-margin', 30, 2, { text: 'X' })]) }), 'E_PAGE')
+    expectCode(() => renderDocument({ layout: layout([text('right-margin', 560, 20, { w: 30, text: 'X' })]) }), 'E_PAGE')
+    expectCode(() => renderDocument({ layout: layout([text('bottom-margin', 30, 760, { w: 40, text: 'X' })]) }), 'E_PAGE')
+    const header = expectCode(() => renderDocument({
+      layout: layout([text('under-header', 30, 10, { text: 'X' })], { header: { height: 20 } }),
+    }), 'E_PAGE')
+    expect(header.details).toMatchObject({ id: 'under-header', body: { x: 30, y: 30, width: 552, height: 742 } })
+    expectCode(() => renderDocument({
+      layout: layout([text('over-footer', 30, 760, { text: 'X' })], { footer: { height: 20 } }),
+    }), 'E_PAGE')
+    const gutter = expectCode(() => renderDocument({
+      layout: {
+        mode: 'fixed',
+        sheet: { size: 'letter', orientation: 'portrait', binding: { edge: 'left', gutter: 20 } },
+        bands: [{ elements: [text('in-gutter', 40, 40, { w: 10, text: 'X' })] }],
+      },
+    }), 'E_PAGE')
+    expect(gutter.details).toMatchObject({ id: 'in-gutter', body: { x: 56, y: 36, width: 520, height: 720 } })
+
+    // The full printable body is inclusive: boundary coordinates are legal.
+    const edge = renderDocument({ layout: layout([text('inside', 30, 10, { w: 552, h: 762, text: 'OK' })]) })
+    expect(edge.sheetCount).toBe(1)
   })
 
   it('builds accessible figures from a scale with a data fallback', () => {

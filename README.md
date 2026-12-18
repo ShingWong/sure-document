@@ -193,8 +193,11 @@ The current release is `0.3.2`. Include sure-ui's compiled CSS in the host
 allowlist inline-SVG sanitizer (`sanitizeInlineSvg`), inline-only image policy
 (non-empty `image.src` fails `E_ASYNC`), and complete `document-logo` semantics;
 0.3.1 hardened SVG and 0.3.2 adds per-side margin/furniture-height CSS variables
-and `data-sure-positioned` print markers. See [docs/catalog.md](docs/catalog.md)
-and [docs/INVARIANTS.md](docs/INVARIANTS.md). The table of contents and full
+and `data-sure-positioned` print markers. Unreleased after 0.3.2: fixed-mode
+coordinates are sheet-frame (margins included), and positioned boxes outside
+the printable body box fail closed with `E_PAGE` rather than being clipped in
+print. See [docs/catalog.md](docs/catalog.md) and
+[docs/INVARIANTS.md](docs/INVARIANTS.md). The table of contents and full
 section flow remain on the roadmap; see [docs/plan.md](docs/plan.md).
 
 ---

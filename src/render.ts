@@ -205,23 +205,37 @@ function scalarText(value: unknown): string {
 
 function positionedStyle(element: Element, sheet: Sheet): string {
   const g = geometry(element)
-  assertWithinSheet(element, sheet)
+  assertWithinBody(element, sheet)
   if (!g) return 'position:relative;z-index:1;'
   return `position:absolute;left:${pt(g.x)};top:${pt(g.y)};width:${pt(g.w)};height:${pt(g.h)};z-index:1;`
 }
 
-/** An element outside the declared sheet is a design bug, not a printer's (E_PAGE). */
-function assertWithinSheet(element: Element, sheet: Sheet): void {
+/**
+ * A positioned box outside the printable body is a design bug, not a printer's
+ * (E_PAGE). Coordinates are in the sheet frame, while sure-ui's print rule
+ * translates positioned boxes by -margin into the printable sheet and clips
+ * anything left in the margin; the body box also reserves the gutter and the
+ * running header/footer bands. A box that passes a full-sheet check but fails
+ * this one would render on screen and silently vanish or overlap furniture on
+ * paper.
+ */
+function assertWithinBody(element: Element, sheet: Sheet): void {
   const g = geometry(element)
   if (!g) return
-  const dims = sheetDimensions(sheet)
+  const body = bodyBox(sheet)
   const id = typeof element.id === 'string' ? element.id : element.kind
-  if (g.x < 0 || g.y < 0 || g.x + g.w > dims.w || g.y + g.h > dims.h) {
-    fail('E_PAGE', `element "${id}" falls outside the sheet`, 'move the box inside the declared page.', {
-      id,
-      ...g,
-      sheet: dims,
-    })
+  if (
+    g.x < body.x - GEOMETRY_EPS ||
+    g.y < body.y - GEOMETRY_EPS ||
+    g.x + g.w > body.x + body.width + GEOMETRY_EPS ||
+    g.y + g.h > body.y + body.height + GEOMETRY_EPS
+  ) {
+    fail(
+      'E_PAGE',
+      `element "${id}" falls outside the printable body`,
+      'keep positioned boxes inside the sheet margins, gutter and header/footer bands; print translates them into the printable origin and clips anything in the margin.',
+      { id, ...g, body, sheet: sheetDimensions(sheet) },
+    )
   }
 }
 

@@ -127,7 +127,7 @@ One entry owns the physical page, because these four are the same decision.
 |---|---|---|
 | `size` | a name from the paper table below, or `custom` with `w`/`h` in `pt \| mm \| in` | **must equal the design's declared page** in fixed mode — a legal form on different stock is a different document (`E_PAPER`) |
 | `orientation` | `portrait \| landscape` (per document, or per section in flow) | it rotates the **paper**, not the design: a fixed panel keeps its coordinates and its orientation must match, because rotating a signed form is a layout change, not a print option |
-| `margins` | `top/right/bottom/left` in pt, or a single number; default 36 pt (0.5 in) | declared in the sheet's frame **after** orientation; the body box is what remains after margins, gutter, header and footer |
+| `margins` | `top/right/bottom/left` in pt, or a single number; default 36 pt (0.5 in) | declared in the sheet's frame **after** orientation; the body box is what remains after margins, gutter, header and footer. Fixed-mode element `x`/`y` are **sheet-frame** coordinates (margins included); a band-oriented source such as JasperReports must add its page margins when porting |
 | `binding` | `edge: left \| right \| top \| bottom`, `gutter: pt`, `mirror: boolean` | the gutter comes **out of the body box**, not the page. `mirror` alternates the gutter side on odd/even sheets for duplex — free to implement because the renderer paginates (`design §9`) |
 | `fullBleed` | `boolean`, default false; `bleed` = number or `{top,right,bottom,left}` in pt | ink past the trim. **Per page or per section, not necessarily the whole document** — a brochure cover bleeds, the letter inside it does not. Valid only when that page's design paints to the edge (`E_BLEED`); PDF path only. `cropMarks: boolean` draws trim marks outside the bleed |
 | `bleedFallback` | `trim \| none`, default `trim` | what a bleeding page does on a path that has no bleed (browser print, or a shop that trims blind): `trim` extends the painted area to the trim edge and warns that a sliver of white may show; `none` refuses with `E_BLEED` |
@@ -147,6 +147,11 @@ body.height = sheet.height − margins.top  − margins.bottom − header.height
 A gutter or header/footer combination that leaves a body narrower than 72 pt
 (one inch) fails `E_BINDING` — a document that cannot fit a column is a layout
 error, not something to discover at the printer.
+
+Every positioned box must fit inside the body box: sure-ui's print rule
+translates sheet-frame boxes by `-margin-left/-margin-top` into the printable
+sheet and clips overflow, so a box in the page margin or a furniture band fails
+`E_PAGE` instead of rendering on screen and disappearing on paper.
 
 **Side-by-side, disambiguated.** Two different requests wear that name:
 
